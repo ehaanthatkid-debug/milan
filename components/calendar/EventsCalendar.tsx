@@ -4,23 +4,10 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { CalendarX2, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { EVENT_CATEGORIES, type EventCategory, type EventItem } from "@/data/events";
+import type { Category, RsvpStatus } from "@/lib/supabase/types";
+import { categoryMap, hhmm, sortByDate, type EventListing } from "@/lib/events";
 import { EventRow } from "@/components/events/EventRow";
-import { GoingPill } from "@/components/social/Rsvp";
 import { cn, formatLongDate, formatTime, parseLocalDate, toISODate } from "@/lib/utils";
-
-export const CATEGORY_COLORS: Record<EventCategory, string> = {
-  Garba: "#E8B15B",
-  Diwali: "#C89B3C",
-  Eid: "#2F6B4F",
-  Holi: "#D9467A",
-  Vaisakhi: "#E07A1F",
-  "Music & Arts": "#2E7D7A",
-  Wedding: "#7A1230",
-  Collegiate: "#5B463B",
-};
-
-export type Mark = "going" | "interested" | "ticket";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -29,25 +16,30 @@ function monthOf(iso: string) {
   return { y: d.getFullYear(), m: d.getMonth() };
 }
 
-/** Month view of events with a day agenda. Your own RSVPs and tickets are highlighted. */
+/** Month view of events with a day agenda. Events you RSVP'd to are highlighted. */
 export function EventsCalendar({
   events,
+  categories,
   today,
   marks = {},
 }: {
-  events: EventItem[];
+  events: EventListing[];
+  categories: Category[];
   today: string;
-  marks?: Record<string, Mark>;
+  /** Your RSVPs, keyed by event id. */
+  marks?: Record<string, RsvpStatus>;
 }) {
-  const sorted = useMemo(() => [...events].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)), [events]);
-  const firstUpcoming = sorted.find((e) => e.date >= today)?.date ?? today;
+  const cats = useMemo(() => categoryMap(categories), [categories]);
+  const colorOf = (e: EventListing) => cats[e.category_id]?.color ?? "#7A1230";
+  const sorted = useMemo(() => sortByDate(events), [events]);
+  const firstUpcoming = sorted.find((e) => e.event_date >= today)?.event_date ?? today;
   const [view, setView] = useState(() => monthOf(firstUpcoming));
   const [selected, setSelected] = useState<string>(firstUpcoming);
   const [dir, setDir] = useState(0);
 
   const byDay = useMemo(() => {
-    const map: Record<string, EventItem[]> = {};
-    for (const e of sorted) (map[e.date] ??= []).push(e);
+    const map: Record<string, EventListing[]> = {};
+    for (const e of sorted) (map[e.event_date] ??= []).push(e);
     return map;
   }, [sorted]);
 
@@ -61,7 +53,7 @@ export function EventsCalendar({
   }, [view]);
 
   const monthEvents = sorted.filter((e) => {
-    const d = parseLocalDate(e.date);
+    const d = parseLocalDate(e.event_date);
     return d.getFullYear() === view.y && d.getMonth() === view.m;
   });
 
@@ -70,10 +62,10 @@ export function EventsCalendar({
     const d = new Date(view.y, view.m + delta, 1);
     setView({ y: d.getFullYear(), m: d.getMonth() });
     const first = sorted.find((e) => {
-      const ed = parseLocalDate(e.date);
+      const ed = parseLocalDate(e.event_date);
       return ed.getFullYear() === d.getFullYear() && ed.getMonth() === d.getMonth();
     });
-    setSelected(first?.date ?? toISODate(d));
+    setSelected(first?.event_date ?? toISODate(d));
   }
 
   function goToday() {
@@ -160,20 +152,20 @@ export function EventsCalendar({
                   {/* Phones: colored dots. Larger screens: event chips. */}
                   <span className="mt-1 flex flex-wrap gap-0.5 px-1 sm:hidden">
                     {list.slice(0, 3).map((e) => (
-                      <span key={e.slug} className="size-1.5 rounded-full" style={{ background: CATEGORY_COLORS[e.category] }} />
+                      <span key={e.id} className="size-1.5 rounded-full" style={{ background: colorOf(e) }} />
                     ))}
                   </span>
                   <span className="mt-1 hidden space-y-1 sm:block">
                     {list.slice(0, 2).map((e) => {
-                      const mark = marks[e.slug];
+                      const mark = marks[e.id];
                       return (
                         <Link
-                          key={e.slug}
+                          key={e.id}
                           href={`/events/${e.slug}`}
                           onClick={(ev) => ev.stopPropagation()}
                           className={cn(
                             "flex items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-[0.7rem] leading-tight transition-colors",
-                            mark === "going" || mark === "ticket"
+                            mark === "going"
                               ? "bg-maroon text-ivory hover:bg-maroon-deep"
                               : mark === "interested"
                                 ? "bg-saffron-soft text-maroon-ink ring-1 ring-saffron"
@@ -182,9 +174,9 @@ export function EventsCalendar({
                           )}
                           title={e.title}
                         >
-                          <span className="size-1.5 shrink-0 rounded-full" style={{ background: CATEGORY_COLORS[e.category] }} />
+                          <span className="size-1.5 shrink-0 rounded-full" style={{ background: colorOf(e) }} />
                           <span className="truncate">
-                            <span className="font-semibold">{formatTime(e.startTime).replace(":00", "")}</span> {e.title}
+                            <span className="font-semibold">{formatTime(hhmm(e.start_time)).replace(":00", "")}</span> {e.title}
                           </span>
                         </Link>
                       );
@@ -198,9 +190,9 @@ export function EventsCalendar({
         </AnimatePresence>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 px-4 py-3 text-xs text-ink-mute sm:px-5">
-          {EVENT_CATEGORIES.map((c) => (
-            <span key={c} className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-full" style={{ background: CATEGORY_COLORS[c] }} /> {c}
+          {categories.map((c) => (
+            <span key={c.id} className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full" style={{ background: c.color }} /> {c.name}
             </span>
           ))}
           <span className="inline-flex items-center gap-1.5">
@@ -220,14 +212,7 @@ export function EventsCalendar({
               <p className="mt-1 text-sm text-ink-mute">Pick a highlighted day, or jump to another month.</p>
             </div>
           ) : (
-            dayEvents.map((e) => (
-              <div key={e.slug} className="space-y-2">
-                <EventRow event={e} compact />
-                <div className="flex justify-end">
-                  <GoingPill event={e} />
-                </div>
-              </div>
-            ))
+            dayEvents.map((e) => <EventRow key={e.id} event={e} category={cats[e.category_id]} compact />)
           )}
         </div>
       </aside>

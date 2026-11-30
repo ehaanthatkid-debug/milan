@@ -7,32 +7,30 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, ChevronDown, MapPin, Search, Sparkles } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { photos } from "@/data/images";
-import type { EventItem } from "@/data/events";
 import { CITIES } from "@/data/shared";
+import { eventImage, type EventListing } from "@/lib/events";
 import { formatShortDate } from "@/lib/utils";
-import { SpotlightRsvp } from "@/components/social/Rsvp";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 const popular = [
-  { label: "Garba this weekend", href: "/events?category=Garba" },
-  { label: "Eid & Ramadan", href: "/events?category=Eid" },
+  { label: "Garba & Navratri", href: "/events?category=garba" },
+  { label: "Eid & Ramadan", href: "/events?category=eid" },
   { label: "Kids' events", href: "/events?age=kids" },
-  { label: "Lehenga rentals", href: "/closet" },
-  { label: "Free events", href: "/events?category=Free" },
+  { label: "Free events", href: "/events?category=free" },
 ];
 
 /** The hero slowly cross-fades between celebrations from different traditions. */
 const slides = [
-  { src: photos.garbaDiyasHero, alt: "Dancers gather around a garbo lit with diyas during Navratri", position: "object-[35%_center] lg:object-center", label: "Navratri · Bellevue" },
-  { src: photos.lampsBazaar, alt: "Glowing lanterns at a Ramadan night market", position: "object-center", label: "Ramadan Night Market · Bellevue" },
-  { src: photos.gatkaWheel, alt: "Gatka performers in blue at a Vaisakhi procession", position: "object-center", label: "Vaisakhi Mela · Kirkland" },
-  { src: photos.holiCrowd, alt: "A crowd throwing colored powder at a Holi festival", position: "object-center", label: "Holi · Redmond" },
+  { src: photos.garbaDiyasHero, alt: "Dancers gather around a garbo lit with diyas during Navratri", position: "object-[35%_center] lg:object-center", label: "Navratri" },
+  { src: photos.lampsBazaar, alt: "Glowing lanterns at a Ramadan night market", position: "object-center", label: "Ramadan" },
+  { src: photos.gatkaWheel, alt: "Gatka performers in blue at a Vaisakhi procession", position: "object-center", label: "Vaisakhi" },
+  { src: photos.holiCrowd, alt: "A crowd throwing colored powder at a Holi festival", position: "object-center", label: "Holi" },
 ];
 
 const headline = ["Where", "Seattle", "comes", "together", "to"];
 
-export function Hero({ spotlight }: { spotlight: EventItem }) {
+export function Hero({ spotlight }: { spotlight?: EventListing }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");
@@ -117,7 +115,7 @@ export function Hero({ spotlight }: { spotlight: EventItem }) {
             className="inline-flex w-fit items-center gap-2 rounded-full border border-ivory/20 bg-ivory/10 px-3.5 py-1.5 text-xs font-medium text-ivory/90 backdrop-blur-md sm:text-sm"
           >
             <Sparkles className="size-3.5 text-saffron" />
-            This month: Navratri, Diwali &amp; a qawwali night<span className="hidden sm:inline"> in Kirkland</span>
+            Free to RSVP<span className="hidden sm:inline"> · Free to list your event</span>
           </motion.p>
 
           <h1 className="font-display mt-5 max-w-3xl text-[2.9rem] leading-[0.98] text-ivory sm:text-6xl lg:text-[5.4rem]">
@@ -151,8 +149,8 @@ export function Hero({ spotlight }: { spotlight: EventItem }) {
             transition={{ duration: 0.7, delay: 0.75, ease }}
             className="mt-5 max-w-xl text-base leading-relaxed text-ivory/80 sm:text-lg"
           >
-            Eid festivals, garba nights, Vaisakhi, Diwali, and the vendors who make them happen — across Seattle and the
-            Eastside. Plus a festive closet to borrow the outfit.
+            Eid festivals, garba nights, Vaisakhi, Diwali, Holi, and more across Seattle and the Eastside, for every
+            tradition in the community.
           </motion.p>
 
           <motion.form
@@ -218,13 +216,13 @@ export function Hero({ spotlight }: { spotlight: EventItem }) {
           </motion.div>
         </div>
 
-        <SpotlightCard event={spotlight} />
+        {spotlight && <SpotlightCard event={spotlight} />}
       </div>
     </section>
   );
 }
 
-function SpotlightCard({ event }: { event: EventItem }) {
+function SpotlightCard({ event }: { event: EventListing }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 24, rotate: 2 }}
@@ -234,22 +232,27 @@ function SpotlightCard({ event }: { event: EventItem }) {
     >
       <div className="group rounded-3xl border border-ivory/15 bg-ivory/10 p-3 text-ivory shadow-float backdrop-blur-xl transition-colors hover:bg-ivory/15">
         <Link href={`/events/${event.slug}`} className="relative block aspect-[16/10] overflow-hidden rounded-2xl">
-          <Image src={event.image} alt="" fill sizes="320px" className="object-cover transition-transform duration-700 group-hover:scale-105" />
+          <Image src={eventImage(event)} alt="" fill sizes="320px" className="object-cover transition-transform duration-700 group-hover:scale-105" />
           <span className="absolute top-2.5 left-2.5 rounded-full bg-saffron px-2.5 py-1 text-[0.7rem] font-semibold tracking-wide text-maroon-ink uppercase">
-            Featured
+            {event.is_sample ? "Sample · Coming up" : "Coming up"}
           </span>
           <span className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-full bg-ivory text-maroon transition-transform duration-500 group-hover:rotate-45">
             <ArrowUpRight className="size-4" />
           </span>
         </Link>
         <div className="px-1.5 pt-3 pb-1">
-          <p className="text-xs font-medium tracking-wide text-saffron uppercase">{formatShortDate(event.date)}</p>
+          <p className="text-xs font-medium tracking-wide text-saffron uppercase">
+            {formatShortDate(event.event_date)} · {event.city}
+          </p>
           <Link href={`/events/${event.slug}`} className="font-display mt-1 block text-xl leading-snug hover:underline">
             {event.title}
           </Link>
-          <div className="mt-3">
-            <SpotlightRsvp event={event} />
-          </div>
+          <Link
+            href={`/events/${event.slug}`}
+            className="mt-3 inline-flex h-9 items-center rounded-full bg-ivory px-3.5 text-sm font-semibold text-maroon transition-colors hover:bg-white"
+          >
+            See details and RSVP
+          </Link>
         </div>
       </div>
     </motion.div>

@@ -1,68 +1,84 @@
 # Milan
 
-A high-fidelity demo of **Milan** (मिलन · ملن · ਮਿਲਨ · মিলন — "coming together"): a hub for South Asian events, vendors, and festive-wear rental and resale across Seattle and the Eastside (Bellevue, Redmond, Sammamish, Kirkland), for every tradition in the community.
+**Milan** (मिलन · ملن · ਮਿਲਨ · মিলন — "coming together") is where people in Seattle and the Eastside find South Asian events, for every tradition in the community.
 
-All listings are illustrative sample data, and checkout runs in test mode: no card is charged and nothing typed into the payment form leaves the browser.
+This branch (`real-site`) is the real site: accounts, a database, organizer submissions, and admin review. The original investor demo, with sample vendors, the Festive Closet, and test checkout, lives on `main` at https://ehaanthatkid-debug.github.io/milan/.
 
-Live demo: https://ehaanthatkid-debug.github.io/milan/
+## What works
 
-## Run it on your computer
+- **Accounts:** sign up with email and password, or with Google. Everyone starts as a customer.
+- **Roles:** customers can ask to become organizers, and an admin approves them. Admins approve organizers and events, and can change anyone's role.
+- **Events:** organizers submit an event (title, date, time, venue, price, category, age group, photo, optional ticket link). It stays hidden until an admin approves it. If an organizer edits a live event, it goes back to review.
+- **Browsing:** search; filters for category, date, price, age, and city; grid, list, and calendar views; and an event page with a map link, directions, and add to calendar (Google, Apple, Outlook).
+- **RSVPs:** Going / Interested is free. Everyone sees the counts, but nobody sees who RSVP'd.
+- **Sample data:** `supabase/seed.sql` adds 11 sample events so the site isn't empty. They're labeled "Sample" everywhere and listed under "Sample organizer".
+
+Milan doesn't take payments. Paid events show a price and link to the organizer's own ticket page.
+
+## How it's built
+
+Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Supabase (Postgres, Auth, Storage) · hosted on Vercel.
+
+| Where | What |
+| --- | --- |
+| `supabase/migrations/` | The database: tables, roles, row-level security, image bucket |
+| `supabase/seed.sql` | Categories and the sample events |
+| `lib/supabase/` | Supabase clients for the browser, the server, and the proxy |
+| `lib/queries.ts` | Server-side data loading |
+| `app/organizer`, `app/admin` | Organizer dashboard and admin review |
+| `proxy.ts` | Keeps people signed in between pages |
+
+Security lives in the database, not the website code. Every table has row-level security, and each role gets only the columns it needs. For example, an organizer can't approve their own event or set its status, and nobody can change their own role.
+
+## Set it up
+
+### 1. Supabase (database and sign-in)
+
+1. Create a free project at https://supabase.com. Save the database password in a password manager.
+2. Open **SQL Editor**. Paste and run all of `supabase/migrations/20261129000000_initial_schema.sql`, then all of `supabase/seed.sql`.
+3. Under **Authentication → URL Configuration**:
+   - Set **Site URL** to your Vercel address.
+   - Add these **Redirect URLs**: `http://localhost:3000/**`, `https://*-<your-vercel-team>.vercel.app/**`, and your production address followed by `/**`.
+4. Copy your keys from **Project Settings → API Keys**: the **Project URL** and the **Publishable key**.
+
+### 2. Run it on your computer
 
 ```bash
+cp .env.example .env.local
 npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Paste the two values into `.env.local`, then open http://localhost:3000. `.env.local` is never committed.
 
-## Edit the content
+### 3. Vercel (hosting)
 
-| File | What's in it |
-| --- | --- |
-| `data/events.ts` | Events: dates, venues (with map coordinates), age groups, ticket tiers, organizers |
-| `data/vendors.ts` | Vendors: services and prices, reviews, booked dates |
-| `data/people.ts` | Sample community members, who they're going with, and their replies |
-| `data/community.ts` | Seeded feed posts and conversations |
-| `data/closet.ts` | Festive Closet outfits: rent/buy prices, sizes, owners, booked dates |
-| `data/images.ts` | Every photo URL, by name — swap in your own photography here |
-| `data/shared.ts` | Cities and the service fee percentage |
-| `lib/brand.ts` | Brand name, contact email and phone |
-| `lib/promo.ts` | Promo codes |
+1. Sign in at https://vercel.com with GitHub and import the `milan` repository.
+2. Before the first deploy, add these two **Environment Variables**: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+3. Each push to a branch gets its own preview link. Pushing to `main` updates the production site.
 
-## Social, calendar, and profile
+### 4. Make yourself an admin
 
-- **RSVPs:** every event has Going / Interested, with friends' faces and live counts.
-- **Calendar** (`/calendar`): all events by month, or just yours and your friends'. Export your events to Apple, Google, or Outlook calendar.
-- **Community** (`/community`): an activity feed you can post to, a people directory with connect requests, direct messages, and a group chat for every event. Other members are sample people in `data/people.ts`; their replies are simulated.
-- **Profile** (`/profile`): create a profile with a photo, then track orders (delivery tracking is sped up for demos), see your events, saved items, and connections.
+Sign up on the site, then run this in the Supabase SQL Editor (use your own email):
 
-Everything you do is saved in your browser's localStorage. **Settings → Clear demo data** resets it.
+```sql
+update public.profiles set role = 'admin' where email = 'you@example.com';
+```
 
-## How checkout works in the demo
+After that, you can manage everyone else's role from the **Admin** page.
 
-- Tickets, rentals, purchases, and vendor bookings share one checkout with a full price breakdown (6% service fee, refundable rental deposits, promo codes).
-- Payment plans: vendor bookings can reserve with a 25% deposit; larger purchases can split into four payments.
-- Test cards behave like Stripe's test mode:
-  - `4242 4242 4242 4242` — succeeds
-  - `4000 0025 0000 3155` — asks for bank verification (3-D Secure)
-  - `4000 0000 0000 0002` — declined
-  - `4000 0000 0000 9995` — insufficient funds
-- Apple Pay and Google Pay buttons simulate a wallet payment.
-- Completed orders appear in your **profile** with live tracking and scannable QR tickets. They're saved in the visitor's browser (localStorage), and booked dates are blocked on the calendars.
+### 5. Google sign-in (optional)
 
-## Taking real payments
+1. In Google Cloud Console, create an OAuth client ID (type: Web application).
+2. Add `https://<your-project>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+3. Paste the client ID and secret into Supabase under **Authentication → Sign In / Providers → Google**.
 
-GitHub Pages only serves static files, so it can't process real cards. To go live:
+### Emails
 
-1. Create a Stripe account and use **Stripe Connect**, so payments are split between Milan (the service fee) and organizers, vendors, and boutiques — and vendor payouts can be held until after the event.
-2. Move hosting to a platform with server functions (for example Vercel), and add an endpoint that creates a Stripe PaymentIntent for the order total.
-3. Replace `simulateCharge` in `lib/payments.ts` with Stripe's Payment Element, which also provides real Apple Pay, Google Pay, and 3-D Secure.
-4. Store orders in a database instead of localStorage.
+Milan itself sends no email. Supabase sends a confirmation link to people who sign up with email. To change that, turn **Confirm email** off under **Authentication → Sign In / Providers → Email**. Before launch, also connect your own email sender (custom SMTP), because Supabase's built-in sender is rate-limited.
 
-## Publish changes
+## Remove the sample events
 
-The site is hosted on GitHub Pages. Every push to `main` rebuilds and republishes it automatically (see `.github/workflows/deploy.yml`) — the update is live about two minutes later.
-
-## Built with
-
-Next.js (App Router, static export) · TypeScript · Tailwind CSS · Framer Motion · Lucide icons · Leaflet with OpenStreetMap · Photos from [Unsplash](https://unsplash.com/license)
+```sql
+delete from public.events where is_sample;
+```

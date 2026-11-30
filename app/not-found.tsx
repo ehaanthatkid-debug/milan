@@ -13,7 +13,7 @@ export default function NotFound() {
           This page wandered off to <em className="text-maroon">a garba night.</em>
         </h1>
         <p className="mt-5 max-w-md text-lg leading-relaxed text-ink-soft">
-          We couldn&apos;t find what you were looking for — but there&apos;s plenty happening this week.
+          We couldn&apos;t find that page. The link may be wrong, or the event may have been removed.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <ButtonLink href="/events" size="lg">

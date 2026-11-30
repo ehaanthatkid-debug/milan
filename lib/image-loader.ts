@@ -11,5 +11,6 @@ export default function imageLoader({ src, width, quality }: LoaderArgs) {
     url.searchParams.set("q", String(quality ?? 72));
     return url.toString();
   }
-  return `${src}?w=${width}`;
+  // Supabase Storage (free plan) serves the original file; the width only keeps Next.js's srcset entries distinct.
+  return `${src}${src.includes("?") ? "&" : "?"}w=${width}`;
 }

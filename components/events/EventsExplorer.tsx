@@ -1,35 +1,31 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarDays, CalendarRange, CircleDollarSign, LayoutGrid, List, Map as MapIcon, MapPin, Search, Users, X } from "lucide-react";
+import { CalendarDays, CalendarRange, CircleDollarSign, LayoutGrid, List, MapPin, Search, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { AGE_GROUPS, AGE_GROUP_LABELS, EVENT_CATEGORIES, events, fromPrice, isFree, type AgeGroup, type EventItem } from "@/data/events";
-import { CITIES } from "@/data/shared";
+import type { AgeGroup, Category, RsvpStatus } from "@/lib/supabase/types";
+import { AGE_GROUPS, AGE_GROUP_LABELS, categoryMap, isFree, sortByDate, type EventListing, type RsvpCounts } from "@/lib/events";
 import { EventCard } from "@/components/cards/EventCard";
 import { EventRow } from "./EventRow";
-import { MapView, type MapPin as Pin } from "@/components/map/Map";
 import { EventsCalendar } from "@/components/calendar/EventsCalendar";
-import { useSocial } from "@/lib/social";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { FilterChip, SegmentedControl, SelectPill } from "@/components/ui/Filters";
-import { CardSkeleton, EmptyState, ListRowSkeleton } from "@/components/ui/States";
-import { useSimulatedLoading } from "@/lib/use-simulated-loading";
+import { EmptyState } from "@/components/ui/States";
 import { useToday } from "@/lib/use-today";
-import { daysBetween, monthShort, dayOfMonth, parseLocalDate } from "@/lib/utils";
+import { daysBetween, parseLocalDate } from "@/lib/utils";
 
-type View = "grid" | "list" | "map" | "calendar";
-type DateFilter = "any" | "week" | "weekend" | "month" | "later";
+type View = "grid" | "list" | "calendar";
+type DateFilter = "any" | "week" | "weekend" | "month" | "later" | "on";
 type PriceFilter = "any" | "free" | "under25" | "25to75" | "over75";
 type AgeFilter = "any" | AgeGroup;
 
-const CATEGORY_OPTIONS = ["All", ...EVENT_CATEGORIES, "Free"] as const;
-
 const DATE_OPTIONS: { value: DateFilter; label: string }[] = [
   { value: "any", label: "Any date" },
-  { value: "week", label: "This week" },
+  { value: "week", label: "Next 7 days" },
   { value: "weekend", label: "This weekend" },
   { value: "month", label: "Next 30 days" },
-  { value: "later", label: "Later this season" },
+  { value: "later", label: "More than 30 days out" },
+  { value: "on", label: "On a specific date" },
 ];
 
 const PRICE_OPTIONS: { value: PriceFilter; label: string }[] = [
@@ -37,20 +33,18 @@ const PRICE_OPTIONS: { value: PriceFilter; label: string }[] = [
   { value: "free", label: "Free" },
   { value: "under25", label: "Under $25" },
   { value: "25to75", label: "$25 – $75" },
-  { value: "over75", label: "$75+" },
+  { value: "over75", label: "Over $75" },
 ];
-
-const CITY_OPTIONS = [{ value: "", label: "All cities" }, ...CITIES.map((c) => ({ value: c, label: c }))];
 
 const AGE_OPTIONS: { value: AgeFilter; label: string }[] = [
   { value: "any", label: "Any age" },
   ...AGE_GROUPS.map((g) => ({ value: g, label: AGE_GROUP_LABELS[g] })),
 ];
 
-function matchesDate(e: EventItem, filter: DateFilter, today: string) {
+function matchesDate(e: EventListing, filter: DateFilter, today: string, on: string) {
+  if (filter === "on") return !on || e.event_date === on;
   const now = parseLocalDate(today);
-  const diff = daysBetween(now, parseLocalDate(e.date));
-  if (diff < 0) return filter === "any";
+  const diff = daysBetween(now, parseLocalDate(e.event_date));
   switch (filter) {
     case "any":
       return true;
@@ -61,6 +55,7 @@ function matchesDate(e: EventItem, filter: DateFilter, today: string) {
     case "later":
       return diff > 30;
     case "weekend": {
+      // Friday through Sunday of the current week (or the coming one, Monday–Thursday).
       const dow = now.getDay();
       const start = dow === 0 || dow >= 5 ? 0 : 5 - dow;
       const end = dow === 0 ? 0 : start + (7 - Math.max(dow, 5));
@@ -69,87 +64,91 @@ function matchesDate(e: EventItem, filter: DateFilter, today: string) {
   }
 }
 
-function matchesPrice(e: EventItem, filter: PriceFilter) {
-  const free = isFree(e);
-  const p = fromPrice(e);
+function matchesPrice(e: EventListing, filter: PriceFilter) {
+  const p = Number(e.price);
   switch (filter) {
     case "any":
       return true;
     case "free":
-      return free;
+      return isFree(e);
     case "under25":
-      return !free && p < 25;
+      return p > 0 && p < 25;
     case "25to75":
-      return !free && p >= 25 && p <= 75;
+      return p >= 25 && p <= 75;
     case "over75":
       return p > 75;
   }
 }
 
+/** Accepts a category id ("garba") or name ("Garba") from links. */
+function findCategory(categories: Category[], value?: string) {
+  if (!value) return undefined;
+  const v = value.toLowerCase();
+  return categories.find((c) => c.id === v || c.name.toLowerCase() === v)?.id;
+}
+
 export function EventsExplorer({
+  events,
+  categories,
+  counts,
+  myRsvps,
   serverToday,
   initial,
 }: {
+  events: EventListing[];
+  categories: Category[];
+  counts: RsvpCounts;
+  myRsvps: Record<string, RsvpStatus>;
   serverToday: string;
   initial: { q?: string; category?: string; city?: string; age?: string };
 }) {
   const today = useToday(serverToday);
+  const cats = useMemo(() => categoryMap(categories), [categories]);
+  const cities = useMemo(() => Array.from(new Set(events.map((e) => e.city))).sort(), [events]);
+
   const [q, setQ] = useState(initial.q ?? "");
   const [category, setCategory] = useState<string>(
-    CATEGORY_OPTIONS.includes(initial.category as (typeof CATEGORY_OPTIONS)[number]) ? initial.category! : "All",
+    initial.category === "free" || initial.category === "Free" ? "free" : (findCategory(categories, initial.category) ?? "all"),
   );
-  const [city, setCity] = useState(CITIES.includes(initial.city as (typeof CITIES)[number]) ? initial.city! : "");
+  const [city, setCity] = useState(cities.find((c) => c.toLowerCase() === initial.city?.toLowerCase()) ?? "");
   const [date, setDate] = useState<DateFilter>("any");
+  const [onDate, setOnDate] = useState("");
   const [price, setPrice] = useState<PriceFilter>("any");
-  const [age, setAge] = useState<AgeFilter>(
-    AGE_GROUPS.includes(initial.age as AgeGroup) ? (initial.age as AgeGroup) : "any",
-  );
+  const [age, setAge] = useState<AgeFilter>(AGE_GROUPS.includes(initial.age as AgeGroup) ? (initial.age as AgeGroup) : "any");
   const [view, setView] = useState<View>("grid");
-  const [activeSlug, setActiveSlug] = useState<string | null>(null);
-  const social = useSocial();
 
   const results = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return [...events]
-      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
-      .filter((e) => {
-        if (category === "Free" ? !isFree(e) : category !== "All" && e.category !== category) return false;
-        if (city && e.city !== city) return false;
-        if (age !== "any" && e.ages.group !== age) return false;
-        if (!matchesDate(e, date, today) || !matchesPrice(e, price)) return false;
-        if (needle) {
-          const hay = [e.title, e.tagline, e.category, e.city, e.neighborhood, e.venue.name, e.organizer.name, e.ages.label]
-            .join(" ")
-            .toLowerCase();
-          return needle.split(/\s+/).every((w) => hay.includes(w));
-        }
-        return true;
-      });
-  }, [q, category, city, date, price, age, today]);
+    return sortByDate(events).filter((e) => {
+      if (e.event_date < today) return false;
+      if (category === "free" ? !isFree(e) : category !== "all" && e.category_id !== category) return false;
+      if (city && e.city !== city) return false;
+      if (age !== "any" && e.age_group !== age) return false;
+      if (!matchesDate(e, date, today, onDate) || !matchesPrice(e, price)) return false;
+      if (needle) {
+        const hay = [e.title, e.summary, cats[e.category_id]?.name, e.city, e.venue_name, e.organizer_name]
+          .join(" ")
+          .toLowerCase();
+        return needle.split(/\s+/).every((w) => hay.includes(w));
+      }
+      return true;
+    });
+  }, [events, q, category, city, date, onDate, price, age, today, cats]);
 
-  const filterKey = [q.trim(), category, city, date, price, age].join("|");
-  const loading = useSimulatedLoading(filterKey);
   const hasFilters =
-    q.trim() !== "" || category !== "All" || city !== "" || date !== "any" || price !== "any" || age !== "any";
+    q.trim() !== "" || category !== "all" || city !== "" || date !== "any" || price !== "any" || age !== "any";
 
   function clearAll() {
     setQ("");
-    setCategory("All");
+    setCategory("all");
     setCity("");
     setDate("any");
+    setOnDate("");
     setPrice("any");
     setAge("any");
   }
 
-  const pins: Pin[] = results.map((e) => ({
-    id: e.slug,
-    lat: e.venue.lat,
-    lng: e.venue.lng,
-    label: `${monthShort(e.date)} ${dayOfMonth(e.date)}`,
-    title: e.title,
-    subtitle: `${e.venue.name.split(" — ")[0]}, ${e.city}`,
-    href: `/events/${e.slug}`,
-  }));
+  const chips = [{ id: "all", name: "All" }, ...categories, { id: "free", name: "Free" }];
 
   return (
     <>
@@ -177,9 +176,9 @@ export function EventsExplorer({
               )}
             </label>
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-1 lg:px-0">
-              {CATEGORY_OPTIONS.map((c) => (
-                <FilterChip key={c} active={category === c} onClick={() => setCategory(c)} layoutGroup="event-cat">
-                  {c}
+              {chips.map((c) => (
+                <FilterChip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)} layoutGroup="event-cat">
+                  {c.name}
                 </FilterChip>
               ))}
             </div>
@@ -192,6 +191,12 @@ export function EventsExplorer({
               options={DATE_OPTIONS}
               icon={<CalendarDays className="pointer-events-none size-4" />}
             />
+            {date === "on" && (
+              <label className="inline-flex h-10 shrink-0 items-center rounded-full border border-maroon/40 bg-white px-3 text-sm text-ink">
+                <span className="sr-only">Event date</span>
+                <input type="date" value={onDate} min={today} onChange={(e) => setOnDate(e.target.value)} className="bg-transparent focus:outline-none" />
+              </label>
+            )}
             <SelectPill
               label="Price"
               value={price}
@@ -210,7 +215,7 @@ export function EventsExplorer({
               label="City"
               value={city}
               onChange={setCity}
-              options={CITY_OPTIONS}
+              options={[{ value: "", label: "All cities" }, ...cities.map((c) => ({ value: c, label: c }))]}
               icon={<MapPin className="pointer-events-none size-4" />}
             />
             <AnimatePresence>
@@ -237,75 +242,58 @@ export function EventsExplorer({
       <section className="mx-auto max-w-[1400px] px-4 pt-6 sm:px-6 lg:px-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <p className="text-sm text-ink-soft" aria-live="polite">
-            {loading ? (
-              "Finding events…"
-            ) : (
-              <>
-                <span className="font-semibold text-ink">{results.length}</span>{" "}
-                {results.length === 1 ? "event" : "events"}
-                {city ? ` in ${city}` : " across Seattle & the Eastside"}
-              </>
-            )}
+            <span className="font-semibold text-ink">{results.length}</span> upcoming {results.length === 1 ? "event" : "events"}
+            {city ? ` in ${city}` : " across Seattle & the Eastside"}
           </p>
           <div className="sm:hidden">
             <ViewToggle view={view} setView={setView} compact />
           </div>
         </div>
 
-        {!loading && results.length === 0 ? (
+        {events.length === 0 ? (
+          <EmptyState
+            title="No events listed yet"
+            description="Organizers are adding their events. Hosting something? List it free."
+            action={<ButtonLink href="/organizer">List an event</ButtonLink>}
+          />
+        ) : results.length === 0 ? (
           <EmptyState
             title="No events match those filters"
-            description="Try a different date or city — or clear your filters to see everything happening this season."
+            description="Try a different date or city, or clear your filters to see everything coming up."
             action={<Button onClick={clearAll}>Clear all filters</Button>}
           />
         ) : view === "calendar" ? (
-          loading ? (
-            <div className="skeleton h-[32rem] rounded-[1.75rem]" />
-          ) : (
-            <EventsCalendar key={filterKey} events={results} today={today} marks={social.rsvps} />
-          )
-        ) : view === "map" ? (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-            <div className="order-2 space-y-3 lg:order-1 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto lg:pr-2">
-              {loading
-                ? Array.from({ length: 4 }, (_, i) => <ListRowSkeleton key={i} />)
-                : results.map((e) => (
-                    <EventRow key={e.slug} event={e} compact active={activeSlug === e.slug} onHover={setActiveSlug} />
-                  ))}
-            </div>
-            <div className="relative order-1 h-[55vh] overflow-hidden rounded-[1.75rem] shadow-card ring-1 ring-sand lg:sticky lg:top-60 lg:order-2 lg:h-[calc(100vh-15rem)]">
-              <MapView pins={pins} activeId={activeSlug} zoom={13} />
-            </div>
-          </div>
+          <EventsCalendar events={results} categories={categories} today={today} marks={myRsvps} />
         ) : view === "list" ? (
           <div className="space-y-3">
-            {loading
-              ? Array.from({ length: 4 }, (_, i) => <ListRowSkeleton key={i} />)
-              : results.map((e, i) => (
-                  <motion.div
-                    key={e.slug}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: Math.min(i * 0.04, 0.3) }}
-                  >
-                    <EventRow event={e} />
-                  </motion.div>
-                ))}
+            {results.map((e, i) => (
+              <motion.div
+                key={e.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: Math.min(i * 0.04, 0.3) }}
+              >
+                <EventRow event={e} category={cats[e.category_id]} going={counts[e.id]?.going} />
+              </motion.div>
+            ))}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-x-5 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-6">
-            {loading
-              ? Array.from({ length: 6 }, (_, i) => <CardSkeleton key={i} />)
-              : results.map((e, i) => (
-                  <motion.div
-                    key={e.slug}
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.45, delay: Math.min(i * 0.05, 0.35), ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <EventCard event={e} sizes="(min-width: 1024px) 440px, (min-width: 640px) 50vw, 100vw" />
-                  </motion.div>
-                ))}
+            {results.map((e, i) => (
+              <motion.div
+                key={e.id}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: Math.min(i * 0.05, 0.35), ease: [0.22, 1, 0.36, 1] }}
+              >
+                <EventCard
+                  event={e}
+                  category={cats[e.category_id]}
+                  going={counts[e.id]?.going}
+                  sizes="(min-width: 1024px) 440px, (min-width: 640px) 50vw, 100vw"
+                />
+              </motion.div>
+            ))}
           </div>
         )}
       </section>
@@ -322,7 +310,6 @@ function ViewToggle({ view, setView, compact }: { view: View; setView: (v: View)
       options={[
         { value: "grid", label: compact ? "" : "Grid", icon: <LayoutGrid className="size-4" /> },
         { value: "list", label: compact ? "" : "List", icon: <List className="size-4" /> },
-        { value: "map", label: compact ? "" : "Map", icon: <MapIcon className="size-4" /> },
         { value: "calendar", label: compact ? "" : "Calendar", icon: <CalendarRange className="size-4" /> },
       ]}
     />

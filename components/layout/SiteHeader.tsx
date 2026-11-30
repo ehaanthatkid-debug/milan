@@ -3,22 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { MapPin, Menu, MessageCircle, Search, X } from "lucide-react";
+import { CalendarPlus, LogIn, MapPin, Menu, Search, ShieldCheck, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
-import { MeAvatar } from "@/components/social/Avatars";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 import { ButtonLink } from "@/components/ui/Button";
-import { BRAND } from "@/lib/brand";
-import { unreadCount, useSocial } from "@/lib/social";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { cn } from "@/lib/utils";
-import { DESKTOP_NAV, MENU_NAV, isActive } from "./nav-items";
+import { DESKTOP_NAV, isActive, type NavViewer } from "./nav-items";
 
-export function SiteHeader() {
+export function SiteHeader({ viewer }: { viewer: NavViewer }) {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const s = useSocial();
-  const unread = unreadCount(s);
+  const isAdmin = viewer?.role === "admin";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -26,6 +24,12 @@ export function SiteHeader() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  const menuLinks = [
+    ...DESKTOP_NAV,
+    { href: "/organizer", label: viewer?.role === "customer" || !viewer ? "List an event" : "Your events", icon: CalendarPlus },
+    ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }] : []),
+  ];
 
   return (
     <header
@@ -70,30 +74,44 @@ export function SiteHeader() {
           <Link href="/events" aria-label="Search events" className="grid size-10 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5">
             <Search className="size-5" />
           </Link>
-          <Link
-            href="/community?tab=messages"
-            aria-label={unread ? `Messages (${unread} unread)` : "Messages"}
-            className="relative hidden size-10 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5 sm:grid"
-          >
-            <MessageCircle className="size-5" />
-            {unread > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-maroon px-1 text-[0.65rem] leading-5 font-bold text-ivory ring-2 ring-ivory">
-                {unread}
-              </span>
-            )}
-          </Link>
-          <Link
-            href="/profile"
-            aria-label="Your profile and orders"
-            className={cn(
-              "hidden rounded-full ring-2 ring-transparent transition-all hover:ring-maroon/30 lg:block",
-              isActive(pathname, "/profile") && "ring-maroon",
-            )}
-          >
-            <MeAvatar me={s.me} size={36} />
-          </Link>
-          <ButtonLink href="/about#partners" size="sm" className="ml-1.5 hidden xl:inline-flex">
-            List with {BRAND.name}
+          {isAdmin && (
+            <Link
+              href="/admin"
+              aria-label={viewer.toReview ? `Admin (${viewer.toReview} to review)` : "Admin"}
+              className={cn(
+                "relative hidden size-10 place-items-center rounded-full text-ink transition-colors hover:bg-ink/5 sm:grid",
+                isActive(pathname, "/admin") && "bg-maroon-soft text-maroon",
+              )}
+            >
+              <ShieldCheck className="size-5" />
+              {viewer.toReview > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-maroon px-1 text-[0.65rem] leading-5 font-bold text-ivory ring-2 ring-ivory">
+                  {viewer.toReview}
+                </span>
+              )}
+            </Link>
+          )}
+          {viewer ? (
+            <Link
+              href="/profile"
+              aria-label="Your profile"
+              className={cn(
+                "hidden rounded-full ring-2 ring-transparent transition-all hover:ring-maroon/30 lg:block",
+                isActive(pathname, "/profile") && "ring-maroon",
+              )}
+            >
+              <UserAvatar name={viewer.name} photo={viewer.photo} size={36} />
+            </Link>
+          ) : (
+            <Link
+              href={`/sign-in?next=${encodeURIComponent(pathname)}`}
+              className="hidden h-10 items-center gap-2 rounded-full px-3.5 text-[0.95rem] font-medium text-ink hover:bg-ink/5 lg:inline-flex"
+            >
+              Sign in
+            </Link>
+          )}
+          <ButtonLink href="/organizer" size="sm" className="ml-1.5 hidden xl:inline-flex">
+            List an event
           </ButtonLink>
           <button
             type="button"
@@ -132,18 +150,24 @@ export function SiteHeader() {
                 </button>
               </div>
               <Link
-                href="/profile"
+                href={viewer ? "/profile" : `/sign-in?next=${encodeURIComponent(pathname)}`}
                 onClick={() => setMenuOpen(false)}
                 className="mt-6 flex items-center gap-3 rounded-2xl bg-white/70 p-3 ring-1 ring-sand/70"
               >
-                <MeAvatar me={s.me} size={44} />
+                {viewer ? (
+                  <UserAvatar name={viewer.name} photo={viewer.photo} size={44} />
+                ) : (
+                  <span className="grid size-11 place-items-center rounded-full bg-maroon-soft text-maroon">
+                    <LogIn className="size-5" />
+                  </span>
+                )}
                 <span>
-                  <span className="block font-semibold text-ink">{s.me?.name ?? "Create your profile"}</span>
-                  <span className="block text-sm text-ink-mute">Orders, tickets & saved</span>
+                  <span className="block font-semibold text-ink">{viewer ? viewer.name || "Your profile" : "Sign in"}</span>
+                  <span className="block text-sm text-ink-mute">{viewer ? "Your RSVPs and profile" : "To RSVP and list events"}</span>
                 </span>
               </Link>
               <ul className="mt-4 space-y-1">
-                {MENU_NAV.filter((i) => i.href !== "/profile").map(({ href, label, icon: Icon }) => (
+                {menuLinks.map(({ href, label, icon: Icon }) => (
                   <li key={href}>
                     <Link
                       href={href}
@@ -154,16 +178,27 @@ export function SiteHeader() {
                       )}
                     >
                       <Icon className="size-5" /> {label}
-                      {href === "/community" && unread > 0 && (
-                        <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-maroon px-1.5 text-xs leading-5 font-bold text-ivory">{unread}</span>
+                      {href === "/admin" && viewer && viewer.toReview > 0 && (
+                        <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-maroon px-1.5 text-xs leading-5 font-bold text-ivory">
+                          {viewer.toReview}
+                        </span>
                       )}
                     </Link>
                   </li>
                 ))}
               </ul>
-              <ButtonLink href="/about#partners" className="mt-auto" onClick={() => setMenuOpen(false)}>
-                List with {BRAND.name}
-              </ButtonLink>
+              <div className="mt-auto space-y-2">
+                {viewer ? (
+                  <SignOutButton
+                    onDone={() => setMenuOpen(false)}
+                    className="h-12 w-full justify-center rounded-full border border-sand font-medium text-ink hover:border-maroon/30"
+                  />
+                ) : (
+                  <ButtonLink href="/organizer" className="w-full" onClick={() => setMenuOpen(false)}>
+                    <UserRound className="size-4" /> List an event
+                  </ButtonLink>
+                )}
+              </div>
             </motion.nav>
           </motion.div>
         )}

@@ -1,0 +1,68 @@
+import "server-only";
+import { cache } from "react";
+import { createClient } from "@/lib/supabase/server";
+import type { Category, Profile, RsvpStatus } from "@/lib/supabase/types";
+import { EVENT_COLUMNS, todayInSeattle, type EventListing, type RsvpCounts } from "@/lib/events";
+
+export type Viewer = Pick<Profile, "id" | "email" | "display_name" | "city" | "avatar_url" | "organization_name" | "role">;
+
+/** The signed-in visitor's profile, or null when signed out. Fetched once per request. */
+export const getViewer = cache(async (): Promise<Viewer | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!userId) return null;
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, email, display_name, city, avatar_url, organization_name, role")
+    .eq("id", userId)
+    .maybeSingle();
+  return profile;
+});
+
+export const getCategories = cache(async (): Promise<Category[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("categories").select("*").order("sort_order");
+  if (error) throw error;
+  return data;
+});
+
+/** Approved events from `from` (default: today in Seattle) onward, soonest first. */
+export async function getApprovedEvents({ from = todayInSeattle(), limit = 500 }: { from?: string; limit?: number } = {}) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("events")
+    .select(EVENT_COLUMNS)
+    .eq("status", "approved")
+    .gte("event_date", from)
+    .order("event_date")
+    .order("start_time")
+    .limit(limit);
+  if (error) throw error;
+  return data as EventListing[];
+}
+
+/** One event by slug. Row-level security decides who can see it: anyone if approved, otherwise its organizer and admins. */
+export const getEventBySlug = cache(async (slug: string) => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("events").select(EVENT_COLUMNS).eq("slug", slug).maybeSingle();
+  if (error) throw error;
+  return data as EventListing | null;
+});
+
+export async function getRsvpCounts(eventIds: string[]): Promise<RsvpCounts> {
+  if (eventIds.length === 0) return {};
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("event_rsvp_counts", { event_ids: eventIds });
+  if (error) throw error;
+  return Object.fromEntries(data.map((r) => [r.event_id, { going: Number(r.going), interested: Number(r.interested) }]));
+}
+
+/** The visitor's own RSVPs, keyed by event id. */
+export async function getMyRsvps(viewer: Viewer | null): Promise<Record<string, RsvpStatus>> {
+  if (!viewer) return {};
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("rsvps").select("event_id, status").eq("user_id", viewer.id);
+  if (error) throw error;
+  return Object.fromEntries(data.map((r) => [r.event_id, r.status]));
+}

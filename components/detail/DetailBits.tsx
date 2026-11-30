@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, Plus, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Share2 } from "lucide-react";
 import { useState } from "react";
-import { cn } from "@/lib/utils";
 
 export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -36,7 +35,7 @@ export function ShareButton({ title }: { title: string }) {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      // Clipboard can be blocked; the confirmation still reassures in a demo.
+      // Clipboard access can be blocked; the link is still in the address bar.
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -60,27 +59,5 @@ export function ShareButton({ title }: { title: string }) {
         )}
       </AnimatePresence>
     </button>
-  );
-}
-
-export function FollowButton({ followers }: { followers: number }) {
-  const [following, setFollowing] = useState(false);
-  const count = followers + (following ? 1 : 0);
-  return (
-    <div className="flex items-center gap-3">
-      <button
-        type="button"
-        onClick={() => setFollowing((f) => !f)}
-        aria-pressed={following}
-        className={cn(
-          "inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-medium transition-all active:scale-[0.97]",
-          following ? "border border-sand bg-white text-ink" : "bg-ink text-ivory hover:bg-maroon-ink",
-        )}
-      >
-        {following ? <Check className="size-4" /> : <Plus className="size-4" />}
-        {following ? "Following" : "Follow"}
-      </button>
-      <span className="text-sm text-ink-mute">{count.toLocaleString()} followers</span>
-    </div>
   );
 }

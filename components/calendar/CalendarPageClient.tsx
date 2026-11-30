@@ -1,57 +1,41 @@
 "use client";
 
-import { CalendarPlus, CalendarHeart } from "lucide-react";
-import { useMemo, useState } from "react";
-import { EVENT_CATEGORIES, events } from "@/data/events";
-import { people } from "@/data/people";
-import { downloadCalendarFileMulti } from "@/lib/calendar";
-import { useOrders } from "@/lib/orders";
-import { isFriend, useSocial } from "@/lib/social";
+import { CalendarHeart, CalendarPlus } from "lucide-react";
+import { useState } from "react";
+import type { Category, RsvpStatus } from "@/lib/supabase/types";
+import type { EventListing } from "@/lib/events";
+import { downloadCalendarFile } from "@/lib/calendar";
 import { useToday } from "@/lib/use-today";
-import { parseLocalDate } from "@/lib/utils";
 import { ButtonLink } from "@/components/ui/Button";
 import { FilterChip, SegmentedControl } from "@/components/ui/Filters";
 import { EmptyState } from "@/components/ui/States";
-import { EventsCalendar, type Mark } from "./EventsCalendar";
+import { EventsCalendar } from "./EventsCalendar";
 
-type Scope = "all" | "mine" | "friends";
+type Scope = "all" | "mine";
 
-export function CalendarPageClient({ serverToday }: { serverToday: string }) {
+export function CalendarPageClient({
+  events,
+  categories,
+  myRsvps,
+  signedIn,
+  serverToday,
+}: {
+  events: EventListing[];
+  categories: Category[];
+  myRsvps: Record<string, RsvpStatus>;
+  signedIn: boolean;
+  serverToday: string;
+}) {
   const today = useToday(serverToday);
-  const s = useSocial();
-  const orders = useOrders();
   const [scope, setScope] = useState<Scope>("all");
-  const [category, setCategory] = useState<string>("All");
-
-  const marks = useMemo(() => {
-    const m: Record<string, Mark> = {};
-    for (const [slug, status] of Object.entries(s.rsvps)) m[slug] = status;
-    for (const o of orders) if (o.kind === "event") m[o.slug] = "ticket";
-    return m;
-  }, [s.rsvps, orders]);
-
-  const friendSlugs = useMemo(() => new Set(people.filter((p) => isFriend(s, p)).flatMap((p) => p.going)), [s]);
+  const [category, setCategory] = useState("all");
 
   const list = events.filter((e) => {
-    if (category !== "All" && e.category !== category) return false;
-    if (scope === "mine") return !!marks[e.slug];
-    if (scope === "friends") return friendSlugs.has(e.slug);
+    if (category !== "all" && e.category_id !== category) return false;
+    if (scope === "mine") return !!myRsvps[e.id];
     return true;
   });
-
-  const mine = events.filter((e) => marks[e.slug] === "going" || marks[e.slug] === "ticket");
-
-  function exportMine() {
-    downloadCalendarFileMulti(
-      mine.map((e) => {
-        const start = parseLocalDate(e.date, e.startTime);
-        const end = parseLocalDate(e.date, e.endTime);
-        if (end <= start) end.setDate(end.getDate() + 1);
-        return { uid: e.slug, title: e.title, start, end, location: `${e.venue.name}, ${e.venue.address}` };
-      }),
-      "my-milan-events.ics",
-    );
-  }
+  const going = events.filter((e) => myRsvps[e.id] === "going" && e.event_date >= today);
 
   return (
     <section className="mx-auto max-w-[1400px] px-4 pt-6 sm:px-6 lg:px-8">
@@ -64,22 +48,23 @@ export function CalendarPageClient({ serverToday }: { serverToday: string }) {
           options={[
             { value: "all", label: "All events" },
             { value: "mine", label: "My events" },
-            { value: "friends", label: "Friends going" },
           ]}
         />
-        <button
-          type="button"
-          onClick={exportMine}
-          disabled={mine.length === 0}
-          className="inline-flex h-10 items-center gap-2 self-start rounded-full border border-sand bg-white/60 px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon disabled:opacity-40"
-        >
-          <CalendarPlus className="size-4" /> {mine.length === 1 ? "Add my event to my calendar" : `Add my ${mine.length || ""} events to my calendar`.replace("  ", " ")}
-        </button>
+        {going.length > 0 && (
+          <button
+            type="button"
+            onClick={() => downloadCalendarFile(going, "my-milan-events.ics", window.location.origin)}
+            className="inline-flex h-10 items-center gap-2 self-start rounded-full border border-sand bg-white/60 px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon"
+          >
+            <CalendarPlus className="size-4" />
+            {going.length === 1 ? "Add the event I'm going to to my calendar" : `Add my ${going.length} events to my calendar`}
+          </button>
+        )}
       </div>
       <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
-        {(["All", ...EVENT_CATEGORIES] as const).map((c) => (
-          <FilterChip key={c} active={category === c} onClick={() => setCategory(c)} layoutGroup="cal-cat">
-            {c}
+        {[{ id: "all", name: "All" }, ...categories].map((c) => (
+          <FilterChip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)} layoutGroup="cal-cat">
+            {c.name}
           </FilterChip>
         ))}
       </div>
@@ -88,12 +73,18 @@ export function CalendarPageClient({ serverToday }: { serverToday: string }) {
         {scope === "mine" && list.length === 0 ? (
           <EmptyState
             icon={<CalendarHeart className="size-7" strokeWidth={1.6} />}
-            title="Nothing on your calendar yet"
-            description="Tap “Going?” on any event and it shows up here — along with any tickets you buy."
-            action={<ButtonLink href="/events">Find events</ButtonLink>}
+            title={signedIn ? "Nothing on your calendar yet" : "Sign in to see your events"}
+            description={
+              signedIn
+                ? "Mark Going or Interested on any event and it shows up here."
+                : "Your Going and Interested events show up here once you sign in."
+            }
+            action={
+              signedIn ? <ButtonLink href="/events">Find events</ButtonLink> : <ButtonLink href="/sign-in?next=/calendar">Sign in</ButtonLink>
+            }
           />
         ) : (
-          <EventsCalendar key={`${scope}-${category}`} events={list} today={today} marks={marks} />
+          <EventsCalendar key={`${scope}-${category}`} events={list} categories={categories} today={today} marks={myRsvps} />
         )}
       </div>
     </section>

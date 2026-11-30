@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { photos } from "@/data/images";
-import { EventsPageClient } from "@/components/events/EventsPageClient";
+import { EventsExplorer } from "@/components/events/EventsExplorer";
 import { PageIntro } from "@/components/ui/PageIntro";
-import { CardSkeleton } from "@/components/ui/States";
-import { toISODate } from "@/lib/utils";
+import { todayInSeattle } from "@/lib/events";
+import { getApprovedEvents, getCategories, getMyRsvps, getRsvpCounts, getViewer } from "@/lib/queries";
 
 export const metadata: Metadata = {
   title: "Events",
-  description: "Eid, Navratri, Diwali, Vaisakhi, Holi, music, wedding, and campus events across Seattle, Bellevue, Redmond, Sammamish, and Kirkland.",
+  description: "Eid, Navratri, Diwali, Vaisakhi, Holi, music, wedding, and campus events across Seattle and the Eastside.",
 };
 
-export default function EventsPage() {
+export default async function EventsPage({ searchParams }: PageProps<"/events">) {
+  const sp = await searchParams;
+  const param = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
+  const today = todayInSeattle();
+  const viewer = await getViewer();
+  const [events, categories, myRsvps] = await Promise.all([getApprovedEvents({ from: today }), getCategories(), getMyRsvps(viewer)]);
+  const counts = await getRsvpCounts(events.map((e) => e.id));
+
   return (
     <>
       <PageIntro
@@ -21,20 +27,18 @@ export default function EventsPage() {
             Find your next <em>celebration</em>
           </>
         }
-        description="Eid festivals, garba nights, Diwali melas, Vaisakhi, qawwali, Holi, and kids' workshops — South Asian events from every tradition across Seattle and the Eastside, in one calendar."
+        description="Eid festivals, garba nights, Diwali melas, Vaisakhi, qawwali, Holi, and kids' workshops: South Asian events from every tradition across Seattle and the Eastside, in one place."
         images={[photos.garbaTwirl, photos.lampsBazaar, photos.gatkaWheel]}
       />
-      <Suspense
-        fallback={
-          <div className="mx-auto mt-40 grid grid-cols-1 max-w-[1400px] gap-x-6 gap-y-10 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-3 lg:px-8">
-            {Array.from({ length: 6 }, (_, i) => (
-              <CardSkeleton key={i} />
-            ))}
-          </div>
-        }
-      >
-        <EventsPageClient serverToday={toISODate(new Date())} />
-      </Suspense>
+      <EventsExplorer
+        key={JSON.stringify(sp)}
+        events={events}
+        categories={categories}
+        counts={counts}
+        myRsvps={myRsvps}
+        serverToday={today}
+        initial={{ q: param("q"), category: param("category"), city: param("city"), age: param("age") }}
+      />
     </>
   );
 }
