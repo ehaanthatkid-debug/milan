@@ -39,4 +39,5 @@ export type EventInput = Pick<
   | "ticket_url"
   | "source_url"
   | "image_path"
+  | "ticketing"
 >;

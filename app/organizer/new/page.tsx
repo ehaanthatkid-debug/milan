@@ -5,6 +5,8 @@ import { BackLink } from "@/components/detail/DetailBits";
 import { Eyebrow } from "@/components/ui/SectionHeading";
 import { todayInSeattle } from "@/lib/events";
 import { getCategories, getTraditions, getViewer } from "@/lib/queries";
+import { payoutAccount } from "@/lib/payments";
+import { paymentsConfigured } from "@/lib/stripe";
 
 export const metadata: Metadata = { title: "Submit an event", robots: { index: false } };
 
@@ -12,7 +14,8 @@ export default async function NewEventPage() {
   const viewer = await getViewer();
   if (!viewer) redirect("/sign-in?next=/organizer/new");
   if (viewer.role === "customer") redirect("/organizer");
-  const [categories, traditions] = await Promise.all([getCategories(), getTraditions()]);
+  const configured = paymentsConfigured();
+  const [categories, traditions, account] = await Promise.all([getCategories(), getTraditions(), configured ? payoutAccount(viewer.id) : null]);
 
   return (
     <section className="mx-auto max-w-3xl px-4 pt-4 sm:px-6 lg:pt-8">
@@ -25,6 +28,7 @@ export default async function NewEventPage() {
           userId={viewer.id}
           categories={categories}
           traditions={traditions}
+          payments={{ configured, ready: !!account?.charges_enabled }}
           organizerName={viewer.organization_name ?? viewer.display_name}
           today={todayInSeattle()}
         />

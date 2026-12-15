@@ -31,6 +31,7 @@ type Values = {
   ticket_url: string;
   source_url: string;
   organizer_name: string;
+  ticketing: EventInput["ticketing"];
 };
 
 function initialValues(event: EventListing | undefined, organizerName: string, categories: Category[]): Values {
@@ -52,6 +53,7 @@ function initialValues(event: EventListing | undefined, organizerName: string, c
     ticket_url: event?.ticket_url ?? "",
     source_url: event?.source_url ?? "",
     organizer_name: event?.organizer_name ?? organizerName,
+    ticketing: event?.ticketing ?? "listing",
   };
 }
 
@@ -82,6 +84,7 @@ export function EventForm({
   today,
   event,
   editorIsAdmin = false,
+  payments,
 }: {
   userId: string;
   categories: Category[];
@@ -92,6 +95,8 @@ export function EventForm({
   event?: EventListing;
   /** Admin edits keep the event's current status instead of sending it back to review. */
   editorIsAdmin?: boolean;
+  /** Whether paid checkout is switched on, and whether this organizer can receive payouts. */
+  payments: { configured: boolean; ready: boolean };
 }) {
   const router = useRouter();
   const isNew = !event;
@@ -173,6 +178,7 @@ export function EventForm({
       source_url: v.source_url.trim(),
       organizer_name: v.organizer_name.trim(),
       image_path: imagePath,
+      ticketing: v.ticketing,
     };
 
     const { error: saveError } = isNew
@@ -296,6 +302,28 @@ export function EventForm({
       </FormSection>
 
       <FormSection title="Tickets and source">
+        <Field label="How do people get tickets?" className="sm:col-span-2">
+          <select value={v.ticketing ?? "listing"} onChange={set("ticketing")} className={selectClass}>
+            <option value="listing">It&apos;s free, or tickets are sold elsewhere (Milan just lists it)</option>
+            <option value="milan" disabled={!payments.configured}>
+              Sell tickets through Milan{payments.configured ? "" : " (coming soon)"}
+            </option>
+          </select>
+        </Field>
+        {v.ticketing === "milan" && (
+          <p className="rounded-xl bg-ivory-100 p-3 text-sm text-ink-soft ring-1 ring-sand/70 sm:col-span-2">
+            After you save, add ticket types and prices from your organizer page. Buyers pay your price plus Milan&apos;s 6% fee, and your price goes to your Stripe account.
+            {!payments.ready && (
+              <>
+                {" "}
+                <a href="/payouts" className="font-medium text-maroon underline">
+                  Set up payouts
+                </a>{" "}
+                before tickets can go on sale.
+              </>
+            )}
+          </p>
+        )}
         <Field label="Lowest ticket price (USD)" hint="Enter 0 if it's free.">
           <input type="number" min={0} max={10000} step="0.01" inputMode="decimal" value={v.price} onChange={set("price")} className={inputClass} />
         </Field>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { BriefcaseBusiness, CalendarPlus, LogIn, MapPin, Menu, Search, ShieldCheck, UserRound, X } from "lucide-react";
+import { BriefcaseBusiness, CalendarPlus, Landmark, LogIn, MapPin, Menu, Search, ShieldCheck, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -29,6 +29,7 @@ export function SiteHeader({ viewer }: { viewer: NavViewer }) {
     ...DESKTOP_NAV,
     { href: "/organizer", label: viewer?.role === "organizer" || viewer?.role === "admin" ? "Your events" : "List an event", icon: CalendarPlus },
     { href: "/vendor", label: viewer?.role === "vendor" ? "Vendor dashboard" : "Apply as a vendor", icon: BriefcaseBusiness },
+    ...(viewer && viewer.role !== "customer" ? [{ href: "/payouts", label: "Payouts", icon: Landmark }] : []),
     ...(isAdmin ? [{ href: "/admin", label: "Admin", icon: ShieldCheck }] : []),
   ];
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarPlus, CheckCircle2, Clock3, Eye, PencilLine } from "lucide-react";
+import { CalendarPlus, CheckCircle2, Clock3, Eye, PencilLine, Ticket } from "lucide-react";
 import { DeleteEventButton } from "@/components/organizer/DeleteEventButton";
 import { OrganizerRequestForm } from "@/components/organizer/OrganizerRequestForm";
 import { StatusBadge } from "@/components/organizer/StatusBadge";
@@ -134,6 +134,12 @@ export default async function OrganizerPage({ searchParams }: PageProps<"/organi
                   className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-ink/5 hover:text-ink"
                 >
                   <PencilLine className="size-4" /> Edit
+                </Link>
+                <Link
+                  href={`/organizer/events/${e.id}/tickets`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-ink/5 hover:text-ink"
+                >
+                  <Ticket className="size-4" /> {e.ticketing === "milan" ? "Tickets & sales" : "Manage"}
                 </Link>
                 <DeleteEventButton id={e.id} title={e.title} imagePath={e.image_path} />
               </div>

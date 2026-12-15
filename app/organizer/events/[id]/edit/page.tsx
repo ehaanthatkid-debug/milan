@@ -6,6 +6,8 @@ import { BackLink } from "@/components/detail/DetailBits";
 import { Eyebrow } from "@/components/ui/SectionHeading";
 import { EVENT_COLUMNS, todayInSeattle, type EventListing } from "@/lib/events";
 import { getCategories, getTraditions, getViewer } from "@/lib/queries";
+import { payoutAccount } from "@/lib/payments";
+import { paymentsConfigured } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Edit event", robots: { index: false } };
@@ -20,7 +22,8 @@ export default async function EditEventPage({ params }: PageProps<"/organizer/ev
   const event = data as EventListing | null;
   const allowed = event && !event.is_sample && (event.organizer_id === viewer.id || viewer.role === "admin");
   if (!event || !allowed) notFound();
-  const [categories, traditions] = await Promise.all([getCategories(), getTraditions()]);
+  const configured = paymentsConfigured();
+  const [categories, traditions, account] = await Promise.all([getCategories(), getTraditions(), configured ? payoutAccount(viewer.id) : null]);
 
   return (
     <section className="mx-auto max-w-3xl px-4 pt-4 sm:px-6 lg:pt-8">
@@ -35,6 +38,7 @@ export default async function EditEventPage({ params }: PageProps<"/organizer/ev
           userId={viewer.id}
           categories={categories}
           traditions={traditions}
+          payments={{ configured, ready: !!account?.charges_enabled }}
           organizerName={event.organizer_name}
           today={todayInSeattle()}
           event={event}

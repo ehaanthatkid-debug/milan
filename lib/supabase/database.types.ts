@@ -138,6 +138,7 @@ export type Database = {
           updated_at: string;
           reviewed_at: string | null;
           reviewed_by: string | null;
+          ticketing: Database["public"]["Enums"]["ticketing"];
         };
         Insert: {
           id?: string;
@@ -172,6 +173,7 @@ export type Database = {
           updated_at?: string;
           reviewed_at?: string | null;
           reviewed_by?: string | null;
+          ticketing?: Database["public"]["Enums"]["ticketing"];
         };
         Update: {
           id?: string;
@@ -206,6 +208,7 @@ export type Database = {
           updated_at?: string;
           reviewed_at?: string | null;
           reviewed_by?: string | null;
+          ticketing?: Database["public"]["Enums"]["ticketing"];
         };
         Relationships: [];
       };
@@ -223,6 +226,105 @@ export type Database = {
         Update: {
           user_id?: string;
           organizer_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      order_lines: {
+        Row: {
+          order_id: string;
+          ticket_type_id: string;
+          name: string;
+          quantity: number;
+          unit_price_cents: number;
+        };
+        Insert: {
+          order_id: string;
+          ticket_type_id: string;
+          name: string;
+          quantity: number;
+          unit_price_cents: number;
+        };
+        Update: {
+          order_id?: string;
+          ticket_type_id?: string;
+          name?: string;
+          quantity?: number;
+          unit_price_cents?: number;
+        };
+        Relationships: [];
+      };
+      orders: {
+        Row: {
+          id: string;
+          kind: Database["public"]["Enums"]["order_kind"];
+          buyer_id: string;
+          buyer_name: string;
+          seller_id: string;
+          event_id: string | null;
+          booking_id: string | null;
+          closet_order_id: string | null;
+          description: string;
+          subtotal_cents: number;
+          fee_cents: number;
+          total_cents: number;
+          refunded_cents: number;
+          currency: string;
+          status: Database["public"]["Enums"]["order_status"];
+          stripe_account_id: string;
+          stripe_checkout_session_id: string | null;
+          stripe_payment_intent_id: string | null;
+          expires_at: string | null;
+          paid_at: string | null;
+          refunded_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          kind: Database["public"]["Enums"]["order_kind"];
+          buyer_id: string;
+          buyer_name?: string;
+          seller_id: string;
+          event_id?: string | null;
+          booking_id?: string | null;
+          closet_order_id?: string | null;
+          description: string;
+          subtotal_cents: number;
+          fee_cents: number;
+          total_cents: number;
+          refunded_cents?: number;
+          currency?: string;
+          status?: Database["public"]["Enums"]["order_status"];
+          stripe_account_id: string;
+          stripe_checkout_session_id?: string | null;
+          stripe_payment_intent_id?: string | null;
+          expires_at?: string | null;
+          paid_at?: string | null;
+          refunded_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          kind?: Database["public"]["Enums"]["order_kind"];
+          buyer_id?: string;
+          buyer_name?: string;
+          seller_id?: string;
+          event_id?: string | null;
+          booking_id?: string | null;
+          closet_order_id?: string | null;
+          description?: string;
+          subtotal_cents?: number;
+          fee_cents?: number;
+          total_cents?: number;
+          refunded_cents?: number;
+          currency?: string;
+          status?: Database["public"]["Enums"]["order_status"];
+          stripe_account_id?: string;
+          stripe_checkout_session_id?: string | null;
+          stripe_payment_intent_id?: string | null;
+          expires_at?: string | null;
+          paid_at?: string | null;
+          refunded_at?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -290,6 +392,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      payout_accounts: {
+        Row: {
+          profile_id: string;
+          stripe_account_id: string;
+          charges_enabled: boolean;
+          payouts_enabled: boolean;
+          details_submitted: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          profile_id: string;
+          stripe_account_id: string;
+          charges_enabled?: boolean;
+          payouts_enabled?: boolean;
+          details_submitted?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          profile_id?: string;
+          stripe_account_id?: string;
+          charges_enabled?: boolean;
+          payouts_enabled?: boolean;
+          details_submitted?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           id: string;
@@ -322,6 +454,36 @@ export type Database = {
           organization_name?: string | null;
           role?: Database["public"]["Enums"]["app_role"];
           accepted_terms_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      refunds: {
+        Row: {
+          id: string;
+          order_id: string;
+          stripe_refund_id: string | null;
+          amount_cents: number;
+          reason: string;
+          requested_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          stripe_refund_id?: string | null;
+          amount_cents: number;
+          reason?: string;
+          requested_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          stripe_refund_id?: string | null;
+          amount_cents?: number;
+          reason?: string;
+          requested_by?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -379,6 +541,114 @@ export type Database = {
           event_id?: string;
           user_id?: string;
           status?: Database["public"]["Enums"]["rsvp_status"];
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      stripe_customers: {
+        Row: {
+          profile_id: string;
+          stripe_customer_id: string;
+          created_at: string;
+        };
+        Insert: {
+          profile_id: string;
+          stripe_customer_id: string;
+          created_at?: string;
+        };
+        Update: {
+          profile_id?: string;
+          stripe_customer_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      stripe_events: {
+        Row: {
+          id: string;
+          type: string;
+          received_at: string;
+          processed_at: string | null;
+        };
+        Insert: {
+          id: string;
+          type: string;
+          received_at?: string;
+          processed_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          type?: string;
+          received_at?: string;
+          processed_at?: string | null;
+        };
+        Relationships: [];
+      };
+      ticket_types: {
+        Row: {
+          id: string;
+          event_id: string;
+          name: string;
+          description: string;
+          price_cents: number;
+          capacity: number;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          name: string;
+          description?: string;
+          price_cents: number;
+          capacity: number;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          event_id?: string;
+          name?: string;
+          description?: string;
+          price_cents?: number;
+          capacity?: number;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      tickets: {
+        Row: {
+          id: string;
+          order_id: string;
+          event_id: string;
+          ticket_type_id: string;
+          holder_id: string;
+          code: string;
+          status: Database["public"]["Enums"]["ticket_status"];
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          event_id: string;
+          ticket_type_id: string;
+          holder_id: string;
+          code: string;
+          status?: Database["public"]["Enums"]["ticket_status"];
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          event_id?: string;
+          ticket_type_id?: string;
+          holder_id?: string;
+          code?: string;
+          status?: Database["public"]["Enums"]["ticket_status"];
           created_at?: string;
         };
         Relationships: [];
@@ -526,6 +796,7 @@ export type Database = {
       review_organizer_request: { Args: { target_request: string; approve: boolean }; Returns: undefined };
       review_vendor: { Args: { target_vendor: string; new_status: Database["public"]["Enums"]["review_status"]; reason?: string | null }; Returns: undefined };
       set_user_role: { Args: { target_user: string; new_role: Database["public"]["Enums"]["app_role"] }; Returns: undefined };
+      ticket_availability: { Args: { target_event: string }; Returns: { ticket_type_id: string; capacity: number; sold: number; held: number; remaining: number }[] };
       vendor_ratings: { Args: { vendor_ids?: string[] | null }; Returns: { vendor_id: string; average: number; total: number }[] };
     };
     Enums: {
@@ -533,10 +804,14 @@ export type Database = {
       app_role: "customer" | "organizer" | "vendor" | "admin";
       booking_status: "requested" | "accepted" | "declined" | "cancelled" | "paid" | "completed" | "refunded";
       event_status: "pending" | "approved" | "rejected" | "cancelled";
+      order_kind: "ticket" | "booking" | "closet";
+      order_status: "pending" | "paid" | "partially_refunded" | "refunded" | "expired" | "failed";
       price_unit: "event" | "hour" | "person" | "day";
       request_status: "pending" | "approved" | "declined";
       review_status: "pending" | "approved" | "rejected" | "removed";
       rsvp_status: "going" | "interested";
+      ticket_status: "valid" | "refunded" | "used";
+      ticketing: "listing" | "milan";
       vendor_category: "catering" | "dj" | "dhol" | "mehndi" | "makeup" | "decorator" | "photographer" | "planner" | "boutique";
     };
     CompositeTypes: { [_ in never]: never };

@@ -12,7 +12,13 @@ import { EVENT_COLUMNS, categoryMap, sortByDate, todayInSeattle, type EventListi
 import { getCategories, getMyFollows, getMyRsvps, getViewer } from "@/lib/queries";
 import Link from "next/link";
 import { CustomerBookingCard, type Contacts } from "@/components/vendors/BookingCards";
-import type { Booking } from "@/lib/vendors";
+import { formatCents, type Booking } from "@/lib/vendors";
+import { ApiButton } from "@/components/payments/ApiButton";
+import { BookingPayment } from "@/components/payments/BookingPayment";
+import { TicketQr } from "@/components/payments/TicketQr";
+import { CANCEL_WINDOW_DAYS, daysUntil, payoutAccount } from "@/lib/payments";
+import { paymentsConfigured } from "@/lib/stripe";
+import { formatShortDate } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Your profile", robots: { index: false } };
@@ -65,8 +71,8 @@ export default async function ProfilePage() {
   const reviewed = new Set((myReviews ?? []).map((r) => r.booking_id));
   const vendorIds = Array.from(new Set(bookings.map((b) => b.vendor_id)));
   const { data: vendorRows } = vendorIds.length
-    ? await supabase.from("vendors").select("id, slug, business_name").in("id", vendorIds)
-    : { data: [] as { id: string; slug: string; business_name: string }[] };
+    ? await supabase.from("vendors").select("id, slug, business_name, owner_id").in("id", vendorIds)
+    : { data: [] as { id: string; slug: string; business_name: string; owner_id: string }[] };
   const vendorById = Object.fromEntries((vendorRows ?? []).map((v) => [v.id, v]));
   const contacts: Record<string, Contacts> = {};
   await Promise.all(
@@ -80,6 +86,31 @@ export default async function ProfilePage() {
       contacts[b.id] = data?.[0] ?? null;
     }),
   );
+
+  // Payments (part 3): your orders, tickets, and whether each vendor can take payment yet.
+  const paymentsOn = paymentsConfigured();
+  const today = todayInSeattle();
+  const [{ data: myOrders }, { data: myTickets }] = await Promise.all([
+    supabase.from("orders").select("*").eq("buyer_id", viewer.id).neq("status", "expired").order("created_at", { ascending: false }),
+    supabase.from("tickets").select("*").eq("holder_id", viewer.id).order("created_at"),
+  ]);
+  const orderByBooking = Object.fromEntries((myOrders ?? []).filter((o) => o.booking_id && o.status !== "pending").map((o) => [o.booking_id!, o]));
+  const vendorReady: Record<string, boolean> = {};
+  if (paymentsOn) {
+    await Promise.all(
+      (vendorRows ?? []).map(async (v) => {
+        vendorReady[v.id] = !!(await payoutAccount(v.owner_id))?.charges_enabled;
+      }),
+    );
+  }
+  const ticketOrders = (myOrders ?? []).filter((o) => o.kind === "ticket" && o.status !== "pending");
+  const ticketEventIds = Array.from(new Set(ticketOrders.map((o) => o.event_id).filter(Boolean))) as string[];
+  const [{ data: ticketEvents }, { data: ticketTypes }] = await Promise.all([
+    ticketEventIds.length ? supabase.from("events").select("id, slug, title, event_date, start_time, venue_name, status").in("id", ticketEventIds) : { data: [] },
+    ticketEventIds.length ? supabase.from("ticket_types").select("id, name").in("event_id", ticketEventIds) : { data: [] },
+  ]);
+  const eventById = Object.fromEntries((ticketEvents ?? []).map((e) => [e.id, e]));
+  const typeName = Object.fromEntries((ticketTypes ?? []).map((t) => [t.id, t.name]));
   const interested = events.filter((e) => myRsvps[e.id] === "interested");
 
   return (
@@ -146,6 +177,61 @@ export default async function ProfilePage() {
         )}
       </div>
 
+      <h2 id="tickets" className="font-display mt-12 scroll-mt-28 text-3xl text-ink">Your tickets</h2>
+      {ticketOrders.length === 0 ? (
+        <p className="mt-3 text-ink-soft">Tickets you buy through Milan show up here with a code to show at the door.</p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          {ticketOrders.map((o) => {
+            const ev = o.event_id ? eventById[o.event_id] : undefined;
+            const tickets = (myTickets ?? []).filter((t) => t.order_id === o.id);
+            const refundable = (o.status === "paid" || o.status === "partially_refunded") && ev && daysUntil(ev.event_date, today) >= CANCEL_WINDOW_DAYS;
+            return (
+              <article key={o.id} className="rounded-3xl border border-sand/80 bg-white/70 p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  {ev ? (
+                    <Link href={`/events/${ev.slug}`} className="font-display text-xl text-ink hover:text-maroon">
+                      {ev.title}
+                    </Link>
+                  ) : (
+                    <p className="font-display text-xl text-ink">Event</p>
+                  )}
+                  <span className="text-sm text-ink-mute">
+                    {ev ? `${formatShortDate(ev.event_date)} · ${ev.venue_name}` : ""}
+                    {ev?.status === "cancelled" ? " · Cancelled" : ""}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {o.description.split(" for ")[0]} · {formatCents(o.total_cents)} paid
+                  {o.status === "refunded" ? ` · refunded ${formatCents(o.refunded_cents)}` : ""}
+                </p>
+                {o.status === "paid" && tickets.length > 0 && (
+                  <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {tickets.map((t) => (
+                      <li key={t.id} className="flex items-center gap-4 rounded-2xl bg-ivory-100 p-3 ring-1 ring-sand/70">
+                        <TicketQr code={t.code} size={88} />
+                        <div className="min-w-0 text-sm">
+                          <p className="font-medium text-ink">{typeName[t.ticket_type_id] ?? "Ticket"}</p>
+                          <p className="font-mono text-ink-soft">{t.code}</p>
+                          <p className="text-xs text-ink-mute">{t.status === "valid" ? "Show this at the door" : t.status}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {refundable && (
+                  <div className="mt-4 border-t border-sand/70 pt-4">
+                    <ApiButton endpoint={`/api/orders/${o.id}/refund`} variant="danger" confirm="Cancel these tickets for a full refund? They'll stop working.">
+                      Cancel for a full refund
+                    </ApiButton>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
       <h2 id="bookings" className="font-display mt-12 scroll-mt-28 text-3xl text-ink">Your bookings</h2>
       {bookings.length === 0 ? (
         <p className="mt-3 text-ink-soft">
@@ -163,6 +249,15 @@ export default async function ProfilePage() {
               vendorSlug={vendorById[b.vendor_id]?.slug ?? null}
               contacts={contacts[b.id] ?? null}
               reviewed={reviewed.has(b.id)}
+              payment={
+                <BookingPayment
+                  booking={b}
+                  order={orderByBooking[b.id] ?? null}
+                  paymentsOn={paymentsOn}
+                  vendorReady={!!vendorReady[b.vendor_id]}
+                  canSelfCancel={daysUntil(b.event_date, today) >= CANCEL_WINDOW_DAYS}
+                />
+              }
             />
           ))}
         </div>

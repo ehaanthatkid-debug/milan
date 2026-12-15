@@ -49,9 +49,11 @@ export function vendorPhotos(v: Pick<Vendor, "photo_paths">) {
   return v.photo_paths.map((p) => storageUrl(VENDOR_PHOTO_BUCKET, p));
 }
 
-const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2, minimumFractionDigits: 0 });
+const wholeDollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const withCents = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** $350 for whole dollars, $42.40 otherwise. */
 export function formatCents(cents: number) {
-  return dollars.format(cents / 100).replace(/\.00$/, "");
+  return cents % 100 === 0 ? wholeDollars.format(cents / 100) : withCents.format(cents / 100);
 }
 
 /** Every area a vendor covers, including their home city. */

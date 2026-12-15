@@ -15,6 +15,8 @@ import { getCategories, getViewer } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/supabase/types";
 import { cn, formatPrice, formatShortDate, formatTime } from "@/lib/utils";
+import { ApiButton } from "@/components/payments/ApiButton";
+import { formatCents } from "@/lib/vendors";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -24,6 +26,7 @@ const TABS = [
   { id: "live", label: "Live events" },
   { id: "vendors", label: "Vendors" },
   { id: "reviews", label: "Reviews" },
+  { id: "payments", label: "Payments" },
   { id: "people", label: "People" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -37,7 +40,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "review";
   const supabase = await createClient();
 
-  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes] = await Promise.all([
+  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes, ordersRes] = await Promise.all([
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "pending").order("created_at"),
     supabase.from("organizer_requests").select("*").eq("status", "pending").order("created_at"),
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "approved").gte("event_date", todayInSeattle()).order("event_date"),
@@ -45,7 +48,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     getCategories(),
     supabase.from("vendors").select(VENDOR_COLUMNS).neq("status", "removed").order("created_at"),
     supabase.from("reviews").select("*").eq("status", "approved").order("created_at", { ascending: false }).limit(100),
+    supabase.from("orders").select("*").neq("status", "expired").order("created_at", { ascending: false }).limit(200),
   ]);
+  const orders = ordersRes.data ?? [];
   const vendors = (vendorsRes.data ?? []) as Vendor[];
   const pendingVendors = vendors.filter((v) => v.status === "pending");
   const liveVendors = vendors.filter((v) => v.status === "approved");
@@ -63,6 +68,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     live: live.length,
     vendors: pendingVendors.length,
     reviews: reviews.length,
+    payments: orders.filter((o) => o.status === "paid").length,
     people: people.length,
   };
 
@@ -291,6 +297,51 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                 <RemoveReviewButton reviewId={r.id} />
               </article>
             ))
+          ))}
+
+        {tab === "payments" &&
+          (orders.length === 0 ? (
+            <EmptyState title="No payments yet" description="Ticket, booking, and Festive Closet payments show up here. Stripe is in test mode." />
+          ) : (
+            <div className="overflow-x-auto rounded-3xl border border-sand/80 bg-white/70">
+              <table className="w-full min-w-[46rem] text-left text-sm">
+                <thead className="border-b border-sand/80 text-xs tracking-wider text-ink-mute uppercase">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">When</th>
+                    <th className="px-4 py-3 font-semibold">What</th>
+                    <th className="px-4 py-3 font-semibold">Buyer</th>
+                    <th className="px-4 py-3 font-semibold">Total</th>
+                    <th className="px-4 py-3 font-semibold">Milan fee</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sand/60">
+                  {orders.map((o) => (
+                    <tr key={o.id}>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink-soft">{formatShortDate(o.created_at.slice(0, 10))}</td>
+                      <td className="max-w-[18rem] px-4 py-3 text-ink">
+                        <span className="mr-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-xs capitalize text-ink-soft">{o.kind}</span> {o.description}
+                      </td>
+                      <td className="px-4 py-3 text-ink-soft">{o.buyer_name || byId[o.buyer_id]?.email}</td>
+                      <td className="px-4 py-3 text-ink">{formatCents(o.total_cents)}</td>
+                      <td className="px-4 py-3 text-ink-soft">{formatCents(o.fee_cents)}</td>
+                      <td className="px-4 py-3 text-ink-soft">
+                        {o.status.replace("_", " ")}
+                        {o.refunded_cents > 0 && ` (${formatCents(o.refunded_cents)})`}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {(o.status === "paid" || o.status === "partially_refunded") && (
+                          <ApiButton endpoint={`/api/orders/${o.id}/refund`} variant="quiet" className="h-9" confirm="Refund this order in full, including Milan's fee?">
+                            Refund
+                          </ApiButton>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ))}
 
         {tab === "people" && (

@@ -3,7 +3,7 @@ import type { AgeGroup, Category, EventRecord, Tradition } from "@/lib/supabase/
 
 /** The columns pages need to show an event (everything but the review bookkeeping). */
 export const EVENT_COLUMNS =
-  "id, slug, organizer_id, organizer_name, title, summary, description, category_id, tradition_id, age_group, age_note, event_date, start_time, end_time, venue_name, address, city, lat, lng, price, ticket_url, source_url, checked_on, image_path, image_url, status, review_note, is_sample, created_at" as const;
+  "id, slug, organizer_id, organizer_name, title, summary, description, category_id, tradition_id, age_group, age_note, event_date, start_time, end_time, venue_name, address, city, lat, lng, price, ticket_url, source_url, checked_on, image_path, image_url, status, review_note, is_sample, ticketing, created_at" as const;
 
 export type EventListing = Pick<
   EventRecord,
@@ -35,6 +35,7 @@ export type EventListing = Pick<
   | "status"
   | "review_note"
   | "is_sample"
+  | "ticketing"
   | "created_at"
 >;
 

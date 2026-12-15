@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CheckCircle2, Clock3, ExternalLink, Inbox, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, ExternalLink, Inbox, Landmark, XCircle } from "lucide-react";
+import { payoutAccount } from "@/lib/payments";
+import { paymentsConfigured } from "@/lib/stripe";
 import { AvailabilityEditor } from "@/components/vendors/AvailabilityEditor";
 import { VendorBookingCard, type Contacts } from "@/components/vendors/BookingCards";
 import { ServicesEditor } from "@/components/vendors/ServicesEditor";
@@ -57,6 +59,8 @@ export default async function VendorDashboard({ searchParams }: PageProps<"/vend
     supabase.from("bookings").select("*").eq("vendor_id", vendor.id).order("event_date"),
   ]);
   const bookings = (bookingRows ?? []) as Booking[];
+  const paymentsOn = paymentsConfigured();
+  const payoutsReady = paymentsOn ? !!(await payoutAccount(viewer.id))?.charges_enabled : false;
   const contacts: Record<string, Contacts> = {};
   await Promise.all(
     bookings
@@ -85,6 +89,14 @@ export default async function VendorDashboard({ searchParams }: PageProps<"/vend
       </div>
 
       <StatusBanner status={vendor.status} note={vendor.review_note} saved={!!sp.saved} />
+      {paymentsOn && !payoutsReady && (
+        <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-gold/40 bg-saffron-soft px-4 py-3 text-sm text-maroon-ink">
+          <Landmark className="size-4 shrink-0" /> Customers can&apos;t pay you until you set up payouts.
+          <Link href="/payouts" className="font-semibold underline">
+            Set up payouts
+          </Link>
+        </p>
+      )}
 
       <nav className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" aria-label="Vendor sections">
         {TABS.map((t) => (

@@ -8,12 +8,16 @@ import { BackLink, ShareButton } from "@/components/detail/DetailBits";
 import { AddToCalendar } from "@/components/events/AddToCalendar";
 import { FollowButton } from "@/components/events/FollowButton";
 import { RsvpPanel } from "@/components/events/RsvpPanel";
+import { TicketPurchase } from "@/components/events/TicketPurchase";
+import { payoutAccount } from "@/lib/payments";
+import { paymentsConfigured } from "@/lib/stripe";
+import { createClient } from "@/lib/supabase/server";
 import { VenueMap } from "@/components/map/VenueMap";
 import { Rail } from "@/components/ui/Rail";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { initialsOf } from "@/components/ui/UserAvatar";
-import { LISTING_NOTICE, ageLabel, categoryMap, directionsUrl, eventImage, hhmm, isFree, mapsUrl, traditionMap, type EventListing } from "@/lib/events";
+import { LISTING_NOTICE, ageLabel, categoryMap, directionsUrl, eventImage, hhmm, isFree, mapsUrl, todayInSeattle, traditionMap, type EventListing } from "@/lib/events";
 import {
   getApprovedEvents,
   getCategories,
@@ -65,6 +69,22 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
     ? `${formatTime(hhmm(event.start_time))} – ${formatTime(hhmm(event.end_time))}`
     : formatTime(hhmm(event.start_time));
   const hasPin = event.lat != null && event.lng != null;
+
+  // Tickets sold through Milan (part 3): on sale once payments are on, the organizer can take payouts, and the event is live.
+  const sellsHere = event.ticketing === "milan";
+  let ticketOptions: { id: string; name: string; description: string; price_cents: number; remaining: number }[] = [];
+  let onSale = false;
+  if (sellsHere) {
+    const supabase = await createClient();
+    const [{ data: types }, { data: availability }, account] = await Promise.all([
+      supabase.from("ticket_types").select("*").eq("event_id", event.id).eq("active", true).order("sort_order"),
+      supabase.rpc("ticket_availability", { target_event: event.id }),
+      paymentsConfigured() && event.organizer_id ? payoutAccount(event.organizer_id) : null,
+    ]);
+    const left = Object.fromEntries((availability ?? []).map((a) => [a.ticket_type_id, Number(a.remaining)]));
+    ticketOptions = (types ?? []).map((t) => ({ id: t.id, name: t.name, description: t.description, price_cents: t.price_cents, remaining: left[t.id] ?? 0 }));
+    onSale = live && !!account?.charges_enabled && ticketOptions.length > 0 && event.event_date >= todayInSeattle();
+  }
 
   return (
     <article className="mx-auto max-w-[1400px] px-4 pt-4 sm:px-6 lg:px-8 lg:pt-8">
@@ -238,7 +258,15 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
           <div className="rounded-[1.75rem] border border-sand/80 bg-white/80 p-5 shadow-card sm:p-6">
             <p className="text-xs font-semibold tracking-[0.16em] text-gold-deep uppercase">Tickets</p>
             <p className="font-display mt-1 text-3xl text-ink">{isFree(event) ? "Free" : `From ${formatPrice(Number(event.price))}`}</p>
-            {event.ticket_url ? (
+            {sellsHere ? (
+              <div className="mt-4">
+                {onSale ? (
+                  <TicketPurchase eventId={event.id} slug={event.slug} options={ticketOptions} signedIn={!!viewer} />
+                ) : (
+                  <p className="text-sm text-ink-soft">{event.status === "cancelled" ? "This event was cancelled." : "Tickets go on sale here soon."}</p>
+                )}
+              </div>
+            ) : event.ticket_url ? (
               <a
                 href={event.ticket_url}
                 target="_blank"
@@ -255,7 +283,9 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
             )}
             <p className="mt-4 flex gap-2 rounded-xl bg-ivory-100 p-3 text-xs leading-relaxed text-ink-soft ring-1 ring-sand/70">
               <Info className="mt-0.5 size-3.5 shrink-0 text-maroon" />
-              {LISTING_NOTICE}
+              {sellsHere
+                ? `Milan sells tickets for this event on behalf of ${event.organizer_name}, adding a 6% service fee. Refunds are available up to 7 days before the event; after that, contact the organizer.`
+                : LISTING_NOTICE}
             </p>
             <div className="mt-5 border-t border-sand/80 pt-5">
               <p className="text-sm font-semibold text-ink">Add to your calendar</p>

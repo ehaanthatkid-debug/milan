@@ -9,6 +9,7 @@ import { serviceFeeCents } from "@/lib/fees";
 import { BOOKING_STATUS, QUANTITY_LABEL, formatCents, type Booking } from "@/lib/vendors";
 import { cn, formatLongDate, formatTime } from "@/lib/utils";
 import { inputClass, textareaClass } from "@/components/ui/Form";
+import { ApiButton } from "@/components/payments/ApiButton";
 
 export type Contacts = { customer_name: string; customer_email: string; vendor_name: string; vendor_email: string } | null;
 
@@ -191,6 +192,16 @@ export function VendorBookingCard({ booking, contacts, today }: { booking: Booki
             >
               Cancel booking
             </button>
+          )}
+          {booking.status === "paid" && (
+            <ApiButton
+              endpoint={`/api/bookings/${booking.id}/cancel`}
+              variant="quiet"
+              className="h-10"
+              askReason="Cancel this paid booking? The customer gets a full refund and the money comes back out of your Stripe balance. Add a reason (optional)."
+            >
+              Cancel and refund
+            </ApiButton>
           )}
         </div>
       )}
