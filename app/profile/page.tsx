@@ -9,7 +9,8 @@ import { Eyebrow } from "@/components/ui/SectionHeading";
 import { EmptyState } from "@/components/ui/States";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { EVENT_COLUMNS, categoryMap, sortByDate, todayInSeattle, type EventListing } from "@/lib/events";
-import { getCategories, getMyRsvps, getViewer } from "@/lib/queries";
+import { getCategories, getMyFollows, getMyRsvps, getViewer } from "@/lib/queries";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Your profile", robots: { index: false } };
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Your profile", robots: { index: fals
 const ROLE_COPY = {
   customer: "Member",
   organizer: "Organizer",
+  vendor: "Vendor",
   admin: "Admin",
 } as const;
 
@@ -24,13 +26,30 @@ export default async function ProfilePage() {
   const viewer = await getViewer();
   if (!viewer) redirect("/sign-in?next=/profile");
 
-  const [myRsvps, categories] = await Promise.all([getMyRsvps(viewer), getCategories()]);
+  const [myRsvps, categories, followIds] = await Promise.all([getMyRsvps(viewer), getCategories(), getMyFollows(viewer)]);
   const ids = Object.keys(myRsvps);
+  const supabase = await createClient();
   let events: EventListing[] = [];
   if (ids.length) {
-    const supabase = await createClient();
     const { data } = await supabase.from("events").select(EVENT_COLUMNS).in("id", ids).gte("event_date", todayInSeattle());
     events = sortByDate((data ?? []) as EventListing[]);
+  }
+  let followed: { id: string; name: string; slug: string }[] = [];
+  let fromFollowed: EventListing[] = [];
+  if (followIds.length) {
+    const [orgs, evs] = await Promise.all([
+      supabase.from("organizers").select("id, name, slug").in("id", followIds).order("name"),
+      supabase
+        .from("events")
+        .select(EVENT_COLUMNS)
+        .in("organizer_id", followIds)
+        .eq("status", "approved")
+        .gte("event_date", todayInSeattle())
+        .order("event_date")
+        .limit(6),
+    ]);
+    followed = orgs.data ?? [];
+    fromFollowed = (evs.data ?? []) as EventListing[];
   }
   const cats = categoryMap(categories);
   const going = events.filter((e) => myRsvps[e.id] === "going");
@@ -90,6 +109,28 @@ export default async function ProfilePage() {
           going.map((e) => <EventRow key={e.id} event={e} category={cats[e.category_id]} />)
         )}
       </div>
+
+      <h2 className="font-display mt-12 text-3xl text-ink">Following</h2>
+      {followed.length === 0 ? (
+        <p className="mt-3 text-ink-soft">Follow organizers from their events to see what they list next.</p>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {followed.map((o) => (
+              <Link key={o.id} href={`/organizers/${o.slug}`} className="rounded-full border border-sand bg-white/70 px-4 py-2 text-sm font-medium text-ink hover:border-maroon/30 hover:text-maroon">
+                {o.name}
+              </Link>
+            ))}
+          </div>
+          {fromFollowed.length > 0 && (
+            <div className="mt-4 space-y-3">
+              {fromFollowed.map((e) => (
+                <EventRow key={e.id} event={e} category={cats[e.category_id]} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
 
       {interested.length > 0 && (
         <>

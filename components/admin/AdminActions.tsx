@@ -107,7 +107,7 @@ export function OrganizerRequestActions({ requestId }: { requestId: string }) {
   );
 }
 
-const ROLE_LABELS: Record<AppRole, string> = { customer: "Customer", organizer: "Organizer", admin: "Admin" };
+const ROLE_LABELS: Record<AppRole, string> = { customer: "Customer", organizer: "Organizer", vendor: "Vendor", admin: "Admin" };
 
 export function RoleSelect({ userId, role, name, disabled }: { userId: string; role: AppRole; name: string; disabled?: boolean }) {
   const { busy, error, run } = useAction();
@@ -133,5 +133,24 @@ export function RoleSelect({ userId, role, name, disabled }: { userId: string; r
       </select>
       {error && <p className="mt-1 text-xs text-danger">{error}</p>}
     </div>
+  );
+}
+
+/** Records that an admin re-checked a live event against its official source today. */
+export function MarkCheckedButton({ eventId }: { eventId: string }) {
+  const { busy, error, run } = useAction();
+  const supabase = createClient();
+  return (
+    <span className="inline-flex flex-col">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => run(() => supabase.rpc("mark_event_checked", { target_event: eventId }))}
+        className={cn(btn, "border border-sand bg-white text-ink hover:border-leaf/40 hover:text-leaf")}
+      >
+        <Check className="size-4" /> Mark checked today
+      </button>
+      {error && <span className="mt-1 text-xs text-danger">{error}</span>}
+    </span>
   );
 }

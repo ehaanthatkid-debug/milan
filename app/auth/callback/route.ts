@@ -10,8 +10,14 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${origin}${next}`);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) {
+      // Google sign-in shows "By continuing, you agree to the Terms and Privacy Policy"; record it once.
+      if (data.user) {
+        await supabase.from("profiles").update({ accepted_terms_at: new Date().toISOString() }).eq("id", data.user.id).is("accepted_terms_at", null);
+      }
+      return NextResponse.redirect(`${origin}${next}`);
+    }
   }
   return NextResponse.redirect(`${origin}/sign-in?error=link&next=${encodeURIComponent(next)}`);
 }

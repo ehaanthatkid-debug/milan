@@ -1,9 +1,9 @@
 import { photos } from "@/data/images";
-import type { AgeGroup, Category, EventRecord } from "@/lib/supabase/types";
+import type { AgeGroup, Category, EventRecord, Tradition } from "@/lib/supabase/types";
 
 /** The columns pages need to show an event (everything but the review bookkeeping). */
 export const EVENT_COLUMNS =
-  "id, slug, organizer_id, organizer_name, title, summary, description, category_id, age_group, event_date, start_time, end_time, venue_name, address, city, price, ticket_url, image_path, image_url, status, review_note, is_sample, created_at" as const;
+  "id, slug, organizer_id, organizer_name, title, summary, description, category_id, tradition_id, age_group, age_note, event_date, start_time, end_time, venue_name, address, city, lat, lng, price, ticket_url, source_url, checked_on, image_path, image_url, status, review_note, is_sample, created_at" as const;
 
 export type EventListing = Pick<
   EventRecord,
@@ -15,15 +15,21 @@ export type EventListing = Pick<
   | "summary"
   | "description"
   | "category_id"
+  | "tradition_id"
   | "age_group"
+  | "age_note"
   | "event_date"
   | "start_time"
   | "end_time"
   | "venue_name"
   | "address"
   | "city"
+  | "lat"
+  | "lng"
   | "price"
   | "ticket_url"
+  | "source_url"
+  | "checked_on"
   | "image_path"
   | "image_url"
   | "status"
@@ -34,6 +40,10 @@ export type EventListing = Pick<
 
 export type RsvpCounts = Record<string, { going: number; interested: number }>;
 export type CategoryMap = Record<string, Category>;
+export type TraditionMap = Record<string, Tradition>;
+
+/** Shown on every event Milan only lists (doesn't sell tickets for). */
+export const LISTING_NOTICE = "Milan doesn't sell tickets for listed events. Confirm details with the organizer.";
 
 export const AGE_GROUPS: AgeGroup[] = ["all", "kids", "adults"];
 export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
@@ -83,6 +93,32 @@ export function sortByDate<T extends Pick<EventRecord, "event_date" | "start_tim
 
 export function categoryMap(categories: Category[]): CategoryMap {
   return Object.fromEntries(categories.map((c) => [c.id, c]));
+}
+
+export function traditionMap(traditions: Tradition[]): TraditionMap {
+  return Object.fromEntries(traditions.map((t) => [t.id, t]));
+}
+
+/** "Ages 5–12" if the organizer gave one, otherwise the age group's label. */
+export function ageLabel(e: Pick<EventRecord, "age_group" | "age_note">) {
+  return e.age_note?.trim() || AGE_GROUP_LABELS[e.age_group];
+}
+
+/** YYYY-MM-DD plus a number of days, without timezone surprises. */
+export function addDays(date: string, days: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Friday–Sunday of this week (or the coming weekend, Monday–Thursday), as a date range. */
+export function weekendRange(today: string) {
+  const [y, m, d] = today.split("-").map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  if (dow === 0) return { from: today, to: today };
+  if (dow === 6) return { from: today, to: addDays(today, 1) };
+  if (dow === 5) return { from: today, to: addDays(today, 2) };
+  return { from: addDays(today, 5 - dow), to: addDays(today, 7 - dow) };
 }
 
 export function mapsUrl(e: Pick<EventRecord, "venue_name" | "address">) {

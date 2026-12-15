@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { OrganizerRequestActions, ReviewEventActions, RoleSelect } from "@/components/admin/AdminActions";
+import { MarkCheckedButton, OrganizerRequestActions, ReviewEventActions, RoleSelect } from "@/components/admin/AdminActions";
 import { SampleBadge } from "@/components/cards/EventCard";
 import { StatusBadge } from "@/components/organizer/StatusBadge";
 import { Eyebrow } from "@/components/ui/SectionHeading";
@@ -97,6 +97,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                         <Row label="Listed as" value={e.organizer_name} />
                         <Row label="Submitted by" value={by ? `${by.display_name || "No name"} (${by.email ?? "no email"})` : "Unknown"} />
                         {e.ticket_url && <Row label="Ticket link" value={e.ticket_url} />}
+                        <Row label="Age guidance" value={e.age_note || e.age_group} />
                       </dl>
                     </div>
                   </div>
@@ -105,6 +106,16 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                       <summary className="cursor-pointer font-medium text-ink">Full description</summary>
                       <p className="mt-2 whitespace-pre-line">{e.description}</p>
                     </details>
+                  )}
+                  {e.source_url && (
+                    <a
+                      href={e.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="mt-3 flex items-center gap-2 rounded-2xl border border-leaf/30 bg-leaf-soft px-4 py-3 text-sm text-leaf hover:underline"
+                    >
+                      <ExternalLink className="size-4 shrink-0" /> Check it against the official source: <span className="truncate">{e.source_url}</span>
+                    </a>
                   )}
                   <div className="mt-4 flex flex-col gap-3 border-t border-sand/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <ReviewEventActions eventId={e.id} />
@@ -158,7 +169,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={e.status} />
                     {e.is_sample && <SampleBadge />}
-                    <span className="text-sm text-ink-mute">{formatShortDate(e.event_date)}</span>
+                    <span className="text-sm text-ink-mute">
+                      {formatShortDate(e.event_date)}
+                      {e.checked_on ? ` · checked ${formatShortDate(e.checked_on)}` : " · not checked yet"}
+                    </span>
                   </div>
                   <Link href={`/events/${e.slug}`} className="font-display mt-1 block truncate text-xl text-ink hover:text-maroon">
                     {e.title}
@@ -167,7 +181,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                     {e.organizer_name} · {e.venue_name}, {e.city}
                   </p>
                 </div>
-                <div className="shrink-0 sm:w-[22rem]">
+                <div className="flex shrink-0 flex-col gap-2 sm:w-[22rem]">
+                  {!e.is_sample && <MarkCheckedButton eventId={e.id} />}
                   <ReviewEventActions eventId={e.id} live />
                 </div>
               </article>

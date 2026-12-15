@@ -10,7 +10,8 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/SectionHeading";
 import { EmptyState } from "@/components/ui/States";
 import { EVENT_COLUMNS, eventImage, hhmm, type EventListing } from "@/lib/events";
-import { getViewer } from "@/lib/queries";
+import { getOrganizer, getViewer } from "@/lib/queries";
+import { OrganizerPageForm } from "@/components/organizer/OrganizerPageForm";
 import { createClient } from "@/lib/supabase/server";
 import { formatShortDate, formatTime } from "@/lib/utils";
 
@@ -67,11 +68,10 @@ export default async function OrganizerPage({ searchParams }: PageProps<"/organi
     );
   }
 
-  const { data } = await supabase
-    .from("events")
-    .select(EVENT_COLUMNS)
-    .eq("organizer_id", viewer.id)
-    .order("event_date", { ascending: false });
+  const [{ data }, organizerPage] = await Promise.all([
+    supabase.from("events").select(EVENT_COLUMNS).eq("organizer_id", viewer.id).order("event_date", { ascending: false }),
+    getOrganizer(viewer.id),
+  ]);
   const events = (data ?? []) as EventListing[];
 
   return (
@@ -141,6 +141,21 @@ export default async function OrganizerPage({ searchParams }: PageProps<"/organi
           ))
         )}
       </div>
+
+      {organizerPage && (
+        <div className="mt-12 rounded-[1.75rem] border border-sand/80 bg-white/70 p-5 sm:p-7">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="font-display text-2xl text-ink">Your public page</h2>
+            <Link href={`/organizers/${organizerPage.slug}`} className="text-sm font-medium text-maroon hover:underline">
+              View your page
+            </Link>
+          </div>
+          <p className="mt-1 text-sm text-ink-soft">People can follow you from here and from each of your events.</p>
+          <div className="mt-5">
+            <OrganizerPageForm organizer={organizerPage} />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

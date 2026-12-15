@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/organizer/StatusBadge";
 import { BackLink } from "@/components/detail/DetailBits";
 import { Eyebrow } from "@/components/ui/SectionHeading";
 import { EVENT_COLUMNS, todayInSeattle, type EventListing } from "@/lib/events";
-import { getCategories, getViewer } from "@/lib/queries";
+import { getCategories, getTraditions, getViewer } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Edit event", robots: { index: false } };
@@ -20,7 +20,7 @@ export default async function EditEventPage({ params }: PageProps<"/organizer/ev
   const event = data as EventListing | null;
   const allowed = event && !event.is_sample && (event.organizer_id === viewer.id || viewer.role === "admin");
   if (!event || !allowed) notFound();
-  const categories = await getCategories();
+  const [categories, traditions] = await Promise.all([getCategories(), getTraditions()]);
 
   return (
     <section className="mx-auto max-w-3xl px-4 pt-4 sm:px-6 lg:pt-8">
@@ -34,6 +34,7 @@ export default async function EditEventPage({ params }: PageProps<"/organizer/ev
         <EventForm
           userId={viewer.id}
           categories={categories}
+          traditions={traditions}
           organizerName={event.organizer_name}
           today={todayInSeattle()}
           event={event}

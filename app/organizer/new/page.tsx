@@ -4,7 +4,7 @@ import { EventForm } from "@/components/organizer/EventForm";
 import { BackLink } from "@/components/detail/DetailBits";
 import { Eyebrow } from "@/components/ui/SectionHeading";
 import { todayInSeattle } from "@/lib/events";
-import { getCategories, getViewer } from "@/lib/queries";
+import { getCategories, getTraditions, getViewer } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Submit an event", robots: { index: false } };
 
@@ -12,7 +12,7 @@ export default async function NewEventPage() {
   const viewer = await getViewer();
   if (!viewer) redirect("/sign-in?next=/organizer/new");
   if (viewer.role === "customer") redirect("/organizer");
-  const categories = await getCategories();
+  const [categories, traditions] = await Promise.all([getCategories(), getTraditions()]);
 
   return (
     <section className="mx-auto max-w-3xl px-4 pt-4 sm:px-6 lg:pt-8">
@@ -24,6 +24,7 @@ export default async function NewEventPage() {
         <EventForm
           userId={viewer.id}
           categories={categories}
+          traditions={traditions}
           organizerName={viewer.organization_name ?? viewer.display_name}
           today={todayInSeattle()}
         />

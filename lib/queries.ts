@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import type { Category, Profile, RsvpStatus } from "@/lib/supabase/types";
+import type { Category, Organizer, Profile, RsvpStatus, Tradition } from "@/lib/supabase/types";
 import { EVENT_COLUMNS, todayInSeattle, type EventListing, type RsvpCounts } from "@/lib/events";
 
 export type Viewer = Pick<Profile, "id" | "email" | "display_name" | "city" | "avatar_url" | "organization_name" | "role">;
@@ -26,6 +26,36 @@ export const getCategories = cache(async (): Promise<Category[]> => {
   if (error) throw error;
   return data;
 });
+
+export const getTraditions = cache(async (): Promise<Tradition[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("traditions").select("*").order("sort_order");
+  if (error) throw error;
+  return data;
+});
+
+export const getOrganizerBySlug = cache(async (slug: string): Promise<Organizer | null> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("organizers").select("*").eq("slug", slug).maybeSingle();
+  if (error) throw error;
+  return data;
+});
+
+export async function getOrganizer(id: string | null): Promise<Organizer | null> {
+  if (!id) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.from("organizers").select("*").eq("id", id).maybeSingle();
+  return data;
+}
+
+/** Ids of the organizers the visitor follows. */
+export async function getMyFollows(viewer: Viewer | null): Promise<string[]> {
+  if (!viewer) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("follows").select("organizer_id").eq("user_id", viewer.id);
+  if (error) throw error;
+  return data.map((r) => r.organizer_id);
+}
 
 /** Approved events from `from` (default: today in Seattle) onward, soonest first. */
 export async function getApprovedEvents({ from = todayInSeattle(), limit = 500 }: { from?: string; limit?: number } = {}) {

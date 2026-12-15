@@ -2,17 +2,29 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, Clock, ExternalLink, Info, MapPin, Navigation, PencilLine, Smile, Ticket } from "lucide-react";
+import { BadgeInfo, CalendarDays, CheckCircle2, Clock, ExternalLink, HandHeart, Info, MapPin, Navigation, PencilLine, Smile, Ticket } from "lucide-react";
 import { AgeBadge, EventCard, PriceLabel, SampleBadge } from "@/components/cards/EventCard";
 import { BackLink, ShareButton } from "@/components/detail/DetailBits";
 import { AddToCalendar } from "@/components/events/AddToCalendar";
+import { FollowButton } from "@/components/events/FollowButton";
 import { RsvpPanel } from "@/components/events/RsvpPanel";
+import { VenueMap } from "@/components/map/VenueMap";
 import { Rail } from "@/components/ui/Rail";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { initialsOf } from "@/components/ui/UserAvatar";
-import { AGE_GROUP_LABELS, categoryMap, directionsUrl, eventImage, hhmm, isFree, mapsUrl } from "@/lib/events";
-import { getApprovedEvents, getCategories, getEventBySlug, getMyRsvps, getRsvpCounts, getViewer } from "@/lib/queries";
+import { LISTING_NOTICE, ageLabel, categoryMap, directionsUrl, eventImage, hhmm, isFree, mapsUrl, traditionMap, type EventListing } from "@/lib/events";
+import {
+  getApprovedEvents,
+  getCategories,
+  getEventBySlug,
+  getMyFollows,
+  getMyRsvps,
+  getOrganizer,
+  getRsvpCounts,
+  getTraditions,
+  getViewer,
+} from "@/lib/queries";
 import { formatLongDate, formatPrice, formatTime } from "@/lib/utils";
 
 export async function generateMetadata({ params }: PageProps<"/events/[slug]">): Promise<Metadata> {
@@ -31,15 +43,19 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
 
   const viewer = await getViewer();
   const live = event.status === "approved";
-  const canEdit = !!viewer && (viewer.id === event.organizer_id || viewer.role === "admin") && !event.is_sample;
-  const [categories, counts, myRsvps, upcoming] = await Promise.all([
+  const canEdit = !!viewer && (viewer.id === event.organizer_id || viewer.role === "admin") && !event.is_sample && event.status !== "cancelled";
+  const [categories, traditions, counts, myRsvps, upcoming, organizer, follows] = await Promise.all([
     getCategories(),
+    getTraditions(),
     getRsvpCounts([event.id]),
     getMyRsvps(viewer),
     getApprovedEvents({ limit: 40 }),
+    getOrganizer(event.organizer_id),
+    getMyFollows(viewer),
   ]);
   const cats = categoryMap(categories);
   const category = cats[event.category_id];
+  const tradition = event.tradition_id ? traditionMap(traditions)[event.tradition_id] : undefined;
   const related = upcoming
     .filter((e) => e.id !== event.id)
     .sort((a, b) => Number(b.category_id === event.category_id) - Number(a.category_id === event.category_id))
@@ -48,6 +64,7 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
   const time = event.end_time
     ? `${formatTime(hhmm(event.start_time))} – ${formatTime(hhmm(event.end_time))}`
     : formatTime(hhmm(event.start_time));
+  const hasPin = event.lat != null && event.lng != null;
 
   return (
     <article className="mx-auto max-w-[1400px] px-4 pt-4 sm:px-6 lg:px-8 lg:pt-8">
@@ -56,6 +73,11 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
       {event.is_sample && (
         <Notice tone="ink">
           <strong>Sample listing.</strong> This shows how events look on Milan. It isn&apos;t a real event.
+        </Notice>
+      )}
+      {event.status === "cancelled" && (
+        <Notice tone="danger">
+          <strong>This event was cancelled.</strong> {event.review_note ?? "Anyone who bought tickets through Milan is refunded automatically."}
         </Notice>
       )}
       {event.status === "pending" && (
@@ -74,15 +96,14 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
         <div className="max-w-3xl">
           <div className="flex flex-wrap items-center gap-2">
             {category && <span className="rounded-full bg-maroon px-3 py-1 text-xs font-semibold tracking-wide text-ivory">{category.name}</span>}
+            {tradition && <span className="rounded-full border border-sand px-3 py-1 text-xs font-medium text-ink-soft">{tradition.name}</span>}
             {event.is_sample && <SampleBadge className="px-3 py-1 text-xs" />}
             <span className="rounded-full border border-sand px-3 py-1 text-xs font-medium text-ink-soft">
               <PriceLabel event={event} />
             </span>
             <AgeBadge group={event.age_group} className="px-3 text-xs ring-1 ring-sand" />
           </div>
-          <h1 className="font-display mt-4 text-[2.4rem] leading-[1.02] text-balance text-ink sm:text-5xl lg:text-[4rem]">
-            {event.title}
-          </h1>
+          <h1 className="font-display mt-4 text-[2.4rem] leading-[1.02] text-balance text-ink sm:text-5xl lg:text-[4rem]">{event.title}</h1>
           {event.summary && <p className="mt-3 text-lg text-ink-soft sm:text-xl">{event.summary}</p>}
         </div>
         <div className="flex items-center gap-2">
@@ -108,8 +129,10 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
             <Fact icon={<CalendarDays className="size-5" />} label="Date" value={formatLongDate(event.event_date)} />
             <Fact icon={<Clock className="size-5" />} label="Time" value={time} />
             <Fact icon={<MapPin className="size-5" />} label={event.city} value={event.venue_name} />
-            <Fact icon={<Smile className="size-5" />} label="Ages" value={AGE_GROUP_LABELS[event.age_group]} />
+            <Fact icon={<Smile className="size-5" />} label="Age guidance" value={ageLabel(event)} />
           </div>
+
+          <SourceCard event={event} />
 
           <div className="mt-6">
             <RsvpPanel
@@ -131,6 +154,11 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
                     <p key={i}>{p}</p>
                   ))}
                 </div>
+                {tradition && (
+                  <p className="mt-5 inline-flex items-center gap-2 text-sm text-ink-mute">
+                    <HandHeart className="size-4" /> Tradition: {tradition.name}
+                  </p>
+                )}
               </section>
             </Reveal>
           )}
@@ -138,28 +166,35 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
           <Reveal>
             <section className="mt-12">
               <h2 className="font-display text-3xl text-ink">Venue</h2>
-              <div className="mt-4 flex flex-col gap-4 rounded-[1.75rem] border border-sand/80 bg-white/60 p-5 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold text-ink">{event.venue_name}</p>
-                  <p className="mt-0.5 text-sm text-ink-soft">{event.address}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={mapsUrl(event)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-sand px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon"
-                  >
-                    <MapPin className="size-4" /> Open in Maps
-                  </a>
-                  <a
-                    href={directionsUrl(event)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-sand px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon"
-                  >
-                    <Navigation className="size-4" /> Directions
-                  </a>
+              <div className="mt-4 overflow-hidden rounded-[1.75rem] border border-sand/80 bg-white/60">
+                {hasPin && (
+                  <div className="h-60 sm:h-72">
+                    <VenueMap lat={Number(event.lat)} lng={Number(event.lng)} label={event.venue_name} />
+                  </div>
+                )}
+                <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-semibold text-ink">{event.venue_name}</p>
+                    <p className="mt-0.5 text-sm text-ink-soft">{event.address}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={mapsUrl(event)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-sand px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon"
+                    >
+                      <MapPin className="size-4" /> Open in Maps
+                    </a>
+                    <a
+                      href={directionsUrl(event)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-sand px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon"
+                    >
+                      <Navigation className="size-4" /> Directions
+                    </a>
+                  </div>
                 </div>
               </div>
             </section>
@@ -168,16 +203,32 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
           <Reveal>
             <section className="mt-12">
               <h2 className="font-display text-3xl text-ink">Organizer</h2>
-              <div className="mt-4 flex items-center gap-4 rounded-[1.75rem] border border-sand/80 bg-white/60 p-5">
-                <span className="font-display grid size-14 shrink-0 place-items-center rounded-2xl bg-maroon text-lg font-semibold text-ivory">
-                  {initialsOf(event.organizer_name)}
-                </span>
-                <div className="min-w-0">
-                  <p className="font-display text-xl text-ink">{event.organizer_name}</p>
-                  <p className="mt-0.5 text-sm text-ink-mute">
-                    {event.is_sample ? "Sample listing" : "Listed by the organizer and reviewed by Milan"}
-                  </p>
+              <div className="mt-4 flex flex-col gap-4 rounded-[1.75rem] border border-sand/80 bg-white/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
+                  <span className="font-display grid size-14 shrink-0 place-items-center rounded-2xl bg-maroon text-lg font-semibold text-ivory">
+                    {initialsOf(event.organizer_name)}
+                  </span>
+                  <div className="min-w-0">
+                    {organizer ? (
+                      <Link href={`/organizers/${organizer.slug}`} className="font-display text-xl text-ink hover:text-maroon">
+                        {event.organizer_name}
+                      </Link>
+                    ) : (
+                      <p className="font-display text-xl text-ink">{event.organizer_name}</p>
+                    )}
+                    <p className="mt-0.5 text-sm text-ink-mute">
+                      {event.is_sample ? "Sample listing" : organizer ? `Listed by ${organizer.name}` : "Listed by the organizer"}
+                    </p>
+                  </div>
                 </div>
+                {organizer && viewer?.id !== organizer.id && (
+                  <FollowButton
+                    organizerId={organizer.id}
+                    initialFollowing={follows.includes(organizer.id)}
+                    signedIn={!!viewer}
+                    returnTo={`/events/${event.slug}`}
+                  />
+                )}
               </div>
             </section>
           </Reveal>
@@ -202,9 +253,9 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
                 {isFree(event) ? "No ticket needed. RSVP so the organizer knows you're coming." : "Tickets are sold by the organizer."}
               </p>
             )}
-            <p className="mt-4 flex gap-2 text-xs leading-relaxed text-ink-mute">
-              <Info className="mt-0.5 size-3.5 shrink-0" />
-              Milan doesn&apos;t sell tickets yet. Prices, refunds, and entry are up to the organizer.
+            <p className="mt-4 flex gap-2 rounded-xl bg-ivory-100 p-3 text-xs leading-relaxed text-ink-soft ring-1 ring-sand/70">
+              <Info className="mt-0.5 size-3.5 shrink-0 text-maroon" />
+              {LISTING_NOTICE}
             </p>
             <div className="mt-5 border-t border-sand/80 pt-5">
               <p className="text-sm font-semibold text-ink">Add to your calendar</p>
@@ -236,6 +287,37 @@ export default async function EventDetailPage({ params }: PageProps<"/events/[sl
         </section>
       )}
     </article>
+  );
+}
+
+/** Where the listing came from and when Milan last checked it, so people can confirm details. */
+function SourceCard({ event }: { event: EventListing }) {
+  return (
+    <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-sand/80 bg-white/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-leaf-soft text-leaf">
+          {event.checked_on ? <CheckCircle2 className="size-5" /> : <BadgeInfo className="size-5" />}
+        </span>
+        <div className="min-w-0 text-sm">
+          <p className="font-medium text-ink">
+            {event.is_sample ? "Sample listing: there's no official source" : "Official source"}
+          </p>
+          <p className="text-ink-mute">
+            {event.checked_on ? `Checked on ${formatLongDate(event.checked_on)}` : event.is_sample ? "Not a real event" : "Not checked yet"}
+          </p>
+        </div>
+      </div>
+      {event.source_url && (
+        <a
+          href={event.source_url}
+          target="_blank"
+          rel="noopener noreferrer nofollow ugc"
+          className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-full border border-sand bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-maroon/30 hover:text-maroon sm:self-auto"
+        >
+          View the organizer&apos;s page <ExternalLink className="size-4" />
+        </a>
+      )}
+    </div>
   );
 }
 

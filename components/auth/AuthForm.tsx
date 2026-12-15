@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MailCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -28,6 +29,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -48,6 +50,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
     e.preventDefault();
     setError(null);
     if (mode === "sign-up" && name.trim().length < 2) return setError("Add your name so organizers know who's coming.");
+    if (mode === "sign-up" && !agreed) return setError("Please agree to the Terms of Service and Privacy Policy to create an account.");
     if (password.length < 8) return setError("Use a password with at least 8 characters.");
     setBusy(true);
     const supabase = createClient();
@@ -62,7 +65,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: callback(), data: { full_name: name.trim() } },
+        options: { emailRedirectTo: callback(), data: { full_name: name.trim(), accepted_terms: "true" } },
       });
       if (error) {
         setError(friendly(error.message));
@@ -119,6 +122,11 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
       >
         <GoogleMark /> Continue with Google
       </button>
+      <p className="mt-2 text-center text-xs text-ink-mute">
+        By continuing with Google, you agree to the{" "}
+        <Link href="/terms" className="underline hover:text-maroon">Terms of Service</Link> and{" "}
+        <Link href="/privacy" className="underline hover:text-maroon">Privacy Policy</Link>.
+      </p>
 
       <div className="my-6 flex items-center gap-3 text-xs font-semibold tracking-[0.16em] text-ink-mute uppercase">
         <span className="h-px flex-1 bg-sand" /> or with email <span className="h-px flex-1 bg-sand" />
@@ -148,6 +156,16 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
           />
           {mode === "sign-up" && <span className="mt-1 block text-xs text-ink-mute">At least 8 characters.</span>}
         </label>
+        {mode === "sign-up" && (
+          <label className="flex items-start gap-3 text-sm text-ink-soft">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-maroon" />
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-medium text-maroon underline">Terms of Service</Link> and{" "}
+              <Link href="/privacy" target="_blank" className="font-medium text-maroon underline">Privacy Policy</Link>.
+            </span>
+          </label>
+        )}
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}
