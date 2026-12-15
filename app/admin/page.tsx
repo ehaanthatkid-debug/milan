@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { DepositDecision, MarkCheckedButton, OrganizerRequestActions, RemoveReviewButton, ReviewEventActions, ReviewListingActions, ReviewVendorActions, RoleSelect } from "@/components/admin/AdminActions";
+import { DepositDecision, MarkCheckedButton, MarkHandledButton, OrganizerRequestActions, RemoveReviewButton, ReviewEventActions, ReviewListingActions, ReviewVendorActions, RoleSelect } from "@/components/admin/AdminActions";
 import { CLOSET_COLUMNS, GARMENT_LABEL, closetPhotos, type ClosetListing } from "@/lib/closet";
 import { CATEGORY_LABEL, VENDOR_COLUMNS, vendorAreas, vendorPhotos, type Vendor } from "@/lib/vendors";
 import { SampleBadge } from "@/components/cards/EventCard";
@@ -22,13 +22,17 @@ import { formatCents } from "@/lib/vendors";
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
 const TABS = [
+  { id: "overview", label: "Overview" },
   { id: "review", label: "Events to review" },
   { id: "requests", label: "Organizer requests" },
   { id: "live", label: "Live events" },
   { id: "vendors", label: "Vendors" },
   { id: "closet", label: "Festive Closet" },
   { id: "reviews", label: "Reviews" },
+  { id: "bookings", label: "Bookings" },
   { id: "payments", label: "Payments" },
+  { id: "messages", label: "Messages" },
+  { id: "emails", label: "Emails" },
   { id: "people", label: "People" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -39,10 +43,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   if (viewer.role !== "admin") notFound();
 
   const sp = await searchParams;
-  const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "review";
+  const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "overview";
   const supabase = await createClient();
 
-  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes, ordersRes, closetRes, damageRes] = await Promise.all([
+  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes, ordersRes, closetRes, damageRes, bookingsRes, messagesRes, emailsRes] = await Promise.all([
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "pending").order("created_at"),
     supabase.from("organizer_requests").select("*").eq("status", "pending").order("created_at"),
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "approved").gte("event_date", todayInSeattle()).order("event_date"),
@@ -53,7 +57,13 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     supabase.from("orders").select("*").neq("status", "expired").order("created_at", { ascending: false }).limit(200),
     supabase.from("closet_listings").select(CLOSET_COLUMNS).in("status", ["pending", "approved"]).order("created_at"),
     supabase.from("closet_orders").select("*").eq("status", "returned").not("seller_note", "is", null),
+    supabase.from("bookings").select("*").order("created_at", { ascending: false }).limit(200),
+    supabase.from("contact_messages").select("*").order("created_at", { ascending: false }).limit(200),
+    supabase.from("email_log").select("*").order("created_at", { ascending: false }).limit(200),
   ]);
+  const bookings = bookingsRes.data ?? [];
+  const messages = messagesRes.data ?? [];
+  const emails = emailsRes.data ?? [];
   const closetListings = (closetRes.data ?? []) as ClosetListing[];
   const pendingListings = closetListings.filter((l) => l.status === "pending");
   const liveListings = closetListings.filter((l) => l.status === "approved");
@@ -71,13 +81,17 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const byId = Object.fromEntries(people.map((p) => [p.id, p])) as Record<string, Profile>;
   const cats = categoryMap(categories);
   const counts: Record<Tab, number> = {
+    overview: 0,
     review: pending.length,
     requests: requests.length,
     live: live.length,
     vendors: pendingVendors.length,
     closet: pendingListings.length + damageReports.length,
     reviews: reviews.length,
+    bookings: bookings.filter((b) => b.status === "requested").length,
     payments: orders.filter((o) => o.status === "paid").length,
+    messages: messages.filter((m) => !m.handled).length,
+    emails: 0,
     people: people.length,
   };
 
@@ -98,12 +112,149 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             )}
           >
             {t.label}
-            <span className={cn("rounded-full px-1.5 text-xs", tab === t.id ? "bg-ivory/20" : "bg-ink/5")}>{counts[t.id]}</span>
+            {counts[t.id] > 0 && <span className={cn("rounded-full px-1.5 text-xs", tab === t.id ? "bg-ivory/20" : "bg-ink/5")}>{counts[t.id]}</span>}
           </Link>
         ))}
       </nav>
 
       <div className="mt-6 space-y-3">
+        {tab === "overview" && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Accounts" value={people.length} />
+              <Stat label="Live events" value={live.length} />
+              <Stat label="Live vendors" value={liveVendors.length} />
+              <Stat label="Live outfits" value={liveListings.length} />
+              <Stat label="Paid orders" value={orders.filter((o) => o.status === "paid").length} />
+              <Stat label="Booking requests open" value={counts.bookings} />
+              <Stat label="Unhandled messages" value={counts.messages} />
+              <Stat label="Milan fees (paid orders)" value={formatCents(orders.filter((o) => o.status === "paid").reduce((s, o) => s + o.fee_cents, 0))} />
+            </div>
+            <p className="text-xs text-ink-mute">Counts come straight from the database. Payments are in Stripe test mode, so they aren&apos;t real money.</p>
+            <div>
+              <h2 className="font-display text-2xl text-ink">Waiting for you</h2>
+              <ul className="mt-3 space-y-2 text-ink">
+                {[
+                  { n: pending.length, label: "events to review", href: "review" },
+                  { n: requests.length, label: "organizer requests", href: "requests" },
+                  { n: pendingVendors.length, label: "vendor applications", href: "vendors" },
+                  { n: pendingListings.length + damageReports.length, label: "outfit listings and damage reports", href: "closet" },
+                  { n: counts.messages, label: "unhandled messages", href: "messages" },
+                ].map((w) => (
+                  <li key={w.href}>
+                    <Link href={`/admin?tab=${w.href}`} className="inline-flex items-center gap-2 hover:text-maroon">
+                      <span className="grid min-w-8 place-items-center rounded-full bg-maroon-soft px-2 py-0.5 text-sm font-semibold text-maroon">{w.n}</span> {w.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h2 className="font-display text-2xl text-ink">Export to CSV</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {[
+                  ["events", "Events"],
+                  ["vendors", "Vendors"],
+                  ["closet", "Outfit listings"],
+                  ["bookings", "Bookings"],
+                  ["orders", "Payments"],
+                  ["closet_orders", "Closet orders"],
+                  ["people", "People"],
+                  ["messages", "Messages"],
+                ].map(([k, label]) => (
+                  <a key={k} href={`/api/admin/export/${k}`} className="inline-flex h-10 items-center rounded-full border border-sand bg-white px-4 text-sm font-medium text-ink hover:border-maroon/30">
+                    {label}.csv
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "bookings" &&
+          (bookings.length === 0 ? (
+            <EmptyState title="No bookings yet" description="Booking requests between customers and vendors show up here." />
+          ) : (
+            <div className="overflow-x-auto rounded-3xl border border-sand/80 bg-white/70">
+              <table className="w-full min-w-[44rem] text-left text-sm">
+                <thead className="border-b border-sand/80 text-xs tracking-wider text-ink-mute uppercase">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 font-semibold">Vendor</th>
+                    <th className="px-4 py-3 font-semibold">Customer</th>
+                    <th className="px-4 py-3 font-semibold">Service</th>
+                    <th className="px-4 py-3 font-semibold">Price</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sand/60">
+                  {bookings.map((b) => (
+                    <tr key={b.id}>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink-soft">{formatShortDate(b.event_date)}</td>
+                      <td className="px-4 py-3 text-ink">{vendorName[b.vendor_id] ?? "Vendor"}</td>
+                      <td className="px-4 py-3 text-ink-soft">{b.customer_name}</td>
+                      <td className="px-4 py-3 text-ink-soft">{b.service_name}</td>
+                      <td className="px-4 py-3 text-ink">{b.price_cents ? formatCents(b.price_cents) : "Quote"}</td>
+                      <td className="px-4 py-3 text-ink-soft capitalize">{b.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+
+        {tab === "messages" &&
+          (messages.length === 0 ? (
+            <EmptyState title="No messages" description="Messages from the contact page show up here." />
+          ) : (
+            messages.map((m) => (
+              <article key={m.id} className={cn("rounded-3xl border bg-white/70 p-5", m.handled ? "border-sand/60 opacity-70" : "border-sand/80")}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-medium text-ink">
+                    {m.name} · <a href={`mailto:${m.email}`} className="text-maroon hover:underline">{m.email}</a>
+                  </p>
+                  <span className="text-xs text-ink-mute">
+                    {m.topic} · {formatShortDate(m.created_at.slice(0, 10))}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm whitespace-pre-line text-ink-soft">{m.message}</p>
+                <div className="mt-3">
+                  <MarkHandledButton messageId={m.id} handled={m.handled} />
+                </div>
+              </article>
+            ))
+          ))}
+
+        {tab === "emails" &&
+          (emails.length === 0 ? (
+            <EmptyState title="No emails yet" description="Every transactional email Milan sends (or skips, before Resend is set up) is logged here." />
+          ) : (
+            <div className="overflow-x-auto rounded-3xl border border-sand/80 bg-white/70">
+              <table className="w-full min-w-[40rem] text-left text-sm">
+                <thead className="border-b border-sand/80 text-xs tracking-wider text-ink-mute uppercase">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">When</th>
+                    <th className="px-4 py-3 font-semibold">To</th>
+                    <th className="px-4 py-3 font-semibold">Type</th>
+                    <th className="px-4 py-3 font-semibold">Subject</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sand/60">
+                  {emails.map((e) => (
+                    <tr key={e.id}>
+                      <td className="px-4 py-3 whitespace-nowrap text-ink-soft">{new Date(e.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
+                      <td className="px-4 py-3 text-ink-soft">{(e.to_user_id && byId[e.to_user_id]?.email) ?? "—"}</td>
+                      <td className="px-4 py-3 text-ink-soft">{e.template}</td>
+                      <td className="max-w-[18rem] truncate px-4 py-3 text-ink">{e.subject}</td>
+                      <td className="px-4 py-3 text-ink-soft">{e.status === "skipped" ? "skipped (Resend not set up)" : e.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+
         {tab === "review" &&
           (pending.length === 0 ? (
             <EmptyState title="Nothing to review" description="New and edited events show up here until you approve or reject them." />
@@ -462,6 +613,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         )}
       </div>
     </section>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="rounded-2xl border border-sand/80 bg-white/70 p-4">
+      <p className="text-xs font-semibold tracking-wider text-ink-mute uppercase">{label}</p>
+      <p className="font-display mt-1 text-2xl text-ink">{value}</p>
+    </div>
   );
 }
 

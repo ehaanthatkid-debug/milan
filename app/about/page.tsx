@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { ArrowRight, CalendarHeart, CalendarPlus, MapPin, ShieldCheck, Ticket } from "lucide-react";
+import { ArrowRight, MapPin, ShieldCheck, Shirt, Store, Ticket } from "lucide-react";
 import { photos } from "@/data/images";
 import { ButtonLink } from "@/components/ui/Button";
 import { Reveal } from "@/components/ui/Reveal";
@@ -14,10 +14,10 @@ export const metadata: Metadata = {
 };
 
 const howItWorks = [
-  { icon: Ticket, title: "Find events", text: "Search and filter by category, date, price, age, and city, or browse the calendar month by month." },
-  { icon: CalendarHeart, title: "RSVP free", text: "Mark Going or Interested, add events to your calendar, and keep them all on your profile." },
-  { icon: CalendarPlus, title: "List your own", text: "Organizers submit events with a photo, venue, and price. Listing is free." },
-  { icon: ShieldCheck, title: "Reviewed first", text: "A Milan admin approves every organizer and every event before it goes live." },
+  { icon: Ticket, title: "Find events", text: "Search by tradition, category, date, price, age, and city; see them on a map or calendar; RSVP free and follow organizers." },
+  { icon: Store, title: "Book vendors", text: "Prices and open dates up front. Send a request, the vendor accepts or declines, and you pay through Milan to confirm." },
+  { icon: Shirt, title: "Rent or buy outfits", text: "Lehengas, sarees, sherwanis, and kids' wear from people nearby. Deposits are a card hold, released when it comes back." },
+  { icon: ShieldCheck, title: "Reviewed and protected", text: "Admins approve every organizer, vendor, event, and listing. Payments run through Stripe; Milan never sees your card." },
 ];
 
 const calendar = [
@@ -47,8 +47,8 @@ export default function AboutPage() {
               {BRAND.scripts.join(" · ")} <span className="text-ink-soft">— “coming together”</span>
             </p>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-soft">
-              {BRAND.name} is where people in the Seattle area find South Asian events. It&apos;s for every tradition in the
-              community — Hindu, Muslim, Sikh, Christian, Jain, Buddhist, and secular — and every part of the diaspora, from
+              {BRAND.name} is where people in the Seattle area find South Asian events, book the vendors behind them, and rent or buy
+              festive wear. It&apos;s for every tradition in the community — Hindu, Muslim, Sikh, Christian, Jain, Buddhist, and secular — and every part of the diaspora, from
               India and Pakistan to Bangladesh, Sri Lanka, and Nepal.
             </p>
           </div>
@@ -92,8 +92,9 @@ export default function AboutPage() {
                 festival after it&apos;s over.
               </p>
               <p>Organizers have the opposite problem: it&apos;s hard to reach people outside the circles they already know.</p>
+              <p>Booking vendors is slow for the same reason: prices usually aren&apos;t listed, and checking a date takes a phone call. And most festive outfits are worn once or twice.</p>
               <p className="font-medium text-ink">
-                {BRAND.name} puts the events in one place, with clear dates, prices, and locations, and every listing reviewed.
+                {BRAND.name} puts events, vendors, and outfits in one place, with clear prices and dates, and every listing reviewed.
               </p>
             </div>
           </Reveal>
@@ -102,7 +103,7 @@ export default function AboutPage() {
 
       <section className="mx-auto max-w-[1400px] px-4 pt-24 sm:px-6 lg:px-8 lg:pt-32">
         <Reveal>
-          <SectionHeading eyebrow="How it works" title={<>Find it, RSVP, <em>or list your own</em></>} />
+          <SectionHeading eyebrow="How it works" title={<>Events, vendors, and <em>festive wear</em></>} />
         </Reveal>
         <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
           {howItWorks.map(({ icon: Icon, title, text }, i) => (
@@ -149,19 +150,27 @@ export default function AboutPage() {
       <section id="partners" className="mx-auto max-w-[1400px] scroll-mt-24 px-4 pt-24 sm:px-6 lg:px-8 lg:pt-32">
         <div className="grid grid-cols-1 gap-10 rounded-[2rem] bg-ivory-100 p-6 ring-1 ring-sand/70 sm:p-10 lg:grid-cols-[1.4fr_1fr] lg:items-end lg:gap-14 lg:rounded-[2.5rem] lg:p-16">
           <Reveal>
-            <Eyebrow>For organizers</Eyebrow>
+            <Eyebrow>List with Milan</Eyebrow>
             <h2 className="font-display mt-3 text-4xl leading-[1.05] text-ink sm:text-5xl">
               Listing is <em className="text-maroon">free.</em>
             </h2>
             <p className="mt-5 max-w-xl leading-relaxed text-ink-soft">
-              Create an account, ask to become an organizer, and submit your events. Each one goes live after a quick review.
-              Milan doesn&apos;t sell tickets yet, so you can link to wherever you already sell them.
+              Organizers, vendors, and people with outfits to share list for free, after a quick review. When you sell tickets, take a paid booking, or rent out an
+              outfit through Milan, the buyer pays a 6% service fee on top and your full price goes to you.
             </p>
           </Reveal>
           <Reveal delay={0.08}>
-            <ButtonLink href="/organizer" size="lg">
-              <Ornament className="size-3" /> List an event <ArrowRight className="size-4" />
-            </ButtonLink>
+            <div className="flex flex-col gap-3">
+              <ButtonLink href="/organizer" size="lg">
+                <Ornament className="size-3" /> List an event <ArrowRight className="size-4" />
+              </ButtonLink>
+              <ButtonLink href="/vendor" variant="outline" size="lg">
+                Apply as a vendor
+              </ButtonLink>
+              <ButtonLink href="/closet/new" variant="outline" size="lg">
+                List an outfit
+              </ButtonLink>
+            </div>
           </Reveal>
         </div>
       </section>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Info } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { notify } from "@/lib/notify-client";
 import { CITY_SUGGESTIONS } from "@/lib/events";
 import { QUANTITY_LABEL, UNIT_LABEL, formatCents, type VendorService } from "@/lib/vendors";
 import { Field, FormError, SubmitButton, inputClass, selectClass, textareaClass } from "@/components/ui/Form";
@@ -85,7 +86,7 @@ export function BookingRequestForm({
     if (qtyLabel && !(Number(quantity) > 0)) return setError(`Enter the number of ${qtyLabel.toLowerCase()}.`);
     setBusy(true);
     setError(null);
-    const { error } = await createClient()
+    const { data: created, error } = await createClient()
       .from("bookings")
       .insert({
         vendor_id: vendorId,
@@ -97,8 +98,11 @@ export function BookingRequestForm({
         event_city: city.trim(),
         event_address: address.trim() || null,
         customer_note: note.trim(),
-      });
+      })
+      .select("id")
+      .single();
     setBusy(false);
+    if (created) notify({ type: "booking", id: created.id });
     if (error) return setError(/available|passed|own business/.test(error.message) ? error.message : "That didn't send. Check the details and try again.");
     setSent(true);
     router.refresh();

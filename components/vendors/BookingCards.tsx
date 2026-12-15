@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Mail, Star, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { notify } from "@/lib/notify-client";
 import { serviceFeeCents } from "@/lib/fees";
 import { BOOKING_STATUS, QUANTITY_LABEL, formatCents, type Booking } from "@/lib/vendors";
 import { cn, formatLongDate, formatTime } from "@/lib/utils";
@@ -25,7 +26,7 @@ export function BookingStatusBadge({ status }: { status: Booking["status"] }) {
   return <span className={cn("inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1", TONES[s.tone])}>{s.label}</span>;
 }
 
-function useRpc() {
+function useRpc(bookingId: string) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,10 @@ function useRpc() {
     const { error } = await fn();
     setBusy(false);
     if (error) setError(error.message);
-    else router.refresh();
+    else {
+      notify({ type: "booking", id: bookingId });
+      router.refresh();
+    }
     return !error;
   }
   return { busy, error, run };
@@ -89,7 +93,7 @@ function ContactLine({ name, email }: { name: string; email: string }) {
 
 /** A request on the vendor's dashboard: accept with a price and note, decline with a note, or complete. */
 export function VendorBookingCard({ booking, contacts, today }: { booking: Booking; contacts: Contacts; today: string }) {
-  const { busy, error, run } = useRpc();
+  const { busy, error, run } = useRpc(booking.id);
   const [mode, setMode] = useState<"idle" | "accept" | "decline">("idle");
   const [note, setNote] = useState("");
   const [price, setPrice] = useState(booking.price_cents ? String(booking.price_cents / 100) : "");
@@ -224,7 +228,7 @@ export function CustomerBookingCard({
   reviewed: boolean;
   payment?: ReactNode;
 }) {
-  const { busy, error, run } = useRpc();
+  const { busy, error, run } = useRpc(booking.id);
   const supabase = createClient();
   return (
     <article className="rounded-3xl border border-sand/80 bg-white/70 p-5">

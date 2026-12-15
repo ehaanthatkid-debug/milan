@@ -17,7 +17,9 @@ const popular = [
   { label: "Garba & Navratri", href: "/events?category=garba" },
   { label: "Eid & Ramadan", href: "/events?category=eid" },
   { label: "Kids' events", href: "/events?age=kids" },
-  { label: "Free events", href: "/events?category=free" },
+  { label: "Free events", href: "/events?price=free" },
+  { label: "Mehndi artists", href: "/vendors?category=mehndi" },
+  { label: "Lehenga rentals", href: "/closet" },
 ];
 
 /** The hero slowly cross-fades between celebrations from different traditions. */
@@ -149,8 +151,8 @@ export function Hero({ spotlight }: { spotlight?: EventListing }) {
             transition={{ duration: 0.7, delay: 0.75, ease }}
             className="mt-5 max-w-xl text-base leading-relaxed text-ivory/80 sm:text-lg"
           >
-            Eid festivals, garba nights, Vaisakhi, Diwali, Holi, and more across Seattle and the Eastside, for every
-            tradition in the community.
+            Eid festivals, garba nights, Vaisakhi, Diwali, Holi, and more across Seattle and the Eastside, plus the vendors
+            who make them happen and festive wear to rent or buy.
           </motion.p>
 
           <motion.form

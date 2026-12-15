@@ -12,7 +12,7 @@ const columns = [
       { label: "Vendors", href: "/vendors" },
       { label: "Festive Closet", href: "/closet" },
       { label: "Calendar", href: "/calendar" },
-      { label: "Free events", href: "/events?category=free" },
+      { label: "Free events", href: "/events?price=free" },
       { label: "Kids' events", href: "/events?age=kids" },
     ],
   },
@@ -27,12 +27,12 @@ const columns = [
     ],
   },
   {
-    title: "Cities",
+    title: "Help",
     links: [
-      { label: "Seattle", href: "/events?city=Seattle" },
-      { label: "Bellevue", href: "/events?city=Bellevue" },
-      { label: "Redmond", href: "/events?city=Redmond" },
-      { label: "Kirkland", href: "/events?city=Kirkland" },
+      { label: "Contact", href: "/contact" },
+      { label: "Terms of Service", href: "/terms" },
+      { label: "Privacy Policy", href: "/privacy" },
+      { label: "Rental and refund policy", href: "/policies/rentals-refunds" },
     ],
   },
 ];

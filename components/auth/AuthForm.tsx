@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { MailCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { notify } from "@/lib/notify-client";
 import { SegmentedControl } from "@/components/ui/Filters";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +73,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
         setBusy(false);
         return;
       }
+      if (data.session) notify({ type: "welcome" });
       if (!data.session) {
         // Email confirmation is on: Supabase sent a link to this address.
         setSentTo(email);

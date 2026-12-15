@@ -1,4 +1,5 @@
 import { holdDeposit, releaseDeposit } from "@/lib/closet-payments";
+import { notifyCloset } from "@/lib/notify";
 import { HttpError, handle } from "@/lib/api";
 import { payoutAccount, refundOrder } from "@/lib/payments";
 import { getViewer } from "@/lib/queries";
@@ -40,6 +41,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clos
         }
       }
       await db.from("closet_orders").update({ status: co.kind === "purchase" ? "completed" : "handed_off", handed_off_at: now }).eq("id", co.id);
+      await notifyCloset(co.id, "handed_off");
       return { ok: true };
     }
 
@@ -50,6 +52,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clos
         const note = reason?.trim() ?? "";
         if (note.length < 5) throw new HttpError(400, "Describe the damage so an admin can decide about the deposit.");
         await db.from("closet_orders").update({ status: "returned", returned_at: now, seller_note: note.slice(0, 500) }).eq("id", co.id);
+        await notifyCloset(co.id, "damage_reported");
         return { ok: true };
       }
       const released = co.deposit_status !== "held";
@@ -58,6 +61,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clos
         .update({ status: released ? "deposit_released" : "returned", returned_at: now, ...(released ? { deposit_released_at: now } : {}) })
         .eq("id", co.id);
       if (!released) await releaseDeposit(co);
+      else await notifyCloset(co.id, "deposit_released");
       return { ok: true };
     }
 

@@ -284,6 +284,75 @@ export type Database = {
         };
         Relationships: [];
       };
+      contact_messages: {
+        Row: {
+          id: string;
+          user_id: string | null;
+          name: string;
+          email: string;
+          topic: string;
+          message: string;
+          handled: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string | null;
+          name: string;
+          email: string;
+          topic?: string;
+          message: string;
+          handled?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string | null;
+          name?: string;
+          email?: string;
+          topic?: string;
+          message?: string;
+          handled?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      email_log: {
+        Row: {
+          id: string;
+          to_user_id: string | null;
+          template: string;
+          related_id: string | null;
+          subject: string;
+          status: string;
+          provider_id: string | null;
+          error: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          to_user_id?: string | null;
+          template: string;
+          related_id?: string | null;
+          subject: string;
+          status: string;
+          provider_id?: string | null;
+          error?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          to_user_id?: string | null;
+          template?: string;
+          related_id?: string | null;
+          subject?: string;
+          status?: string;
+          provider_id?: string | null;
+          error?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       events: {
         Row: {
           id: string;

@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { notify } from "@/lib/notify-client";
 import type { AppRole } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
 
 const btn = "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors disabled:opacity-50";
 
-function useAction() {
+function useAction(after?: Parameters<typeof notify>[0]) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,14 +20,17 @@ function useAction() {
     const { error } = await fn();
     setBusy(false);
     if (error) setError(error.message);
-    else router.refresh();
+    else {
+      if (after) notify(after);
+      router.refresh();
+    }
   }
   return { busy, error, run };
 }
 
 /** Approve, or reject with a reason the organizer will see. Also used to take a live event down. */
 export function ReviewEventActions({ eventId, live = false }: { eventId: string; live?: boolean }) {
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction({ type: "reviewed", kind: "event", id: eventId });
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const supabase = createClient();
@@ -80,7 +84,7 @@ export function ReviewEventActions({ eventId, live = false }: { eventId: string;
 }
 
 export function OrganizerRequestActions({ requestId }: { requestId: string }) {
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction({ type: "reviewed", kind: "organizer_request", id: requestId });
   const supabase = createClient();
   return (
     <div className="space-y-2">
@@ -157,7 +161,7 @@ export function MarkCheckedButton({ eventId }: { eventId: string }) {
 
 /** Approve or reject a vendor application, or remove a live vendor. */
 export function ReviewVendorActions({ vendorId, live = false }: { vendorId: string; live?: boolean }) {
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction({ type: "reviewed", kind: "vendor", id: vendorId });
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const supabase = createClient();
@@ -221,7 +225,7 @@ export function RemoveReviewButton({ reviewId }: { reviewId: string }) {
 
 /** Approve or reject a Festive Closet listing, or remove a live one. */
 export function ReviewListingActions({ listingId, live = false }: { listingId: string; live?: boolean }) {
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction({ type: "reviewed", kind: "listing", id: listingId });
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const supabase = createClient();
@@ -291,5 +295,20 @@ export function DepositDecision({ orderId, depositCents }: { orderId: string; de
       </button>
       {error && <span className="text-sm text-danger">{error}</span>}
     </div>
+  );
+}
+
+export function MarkHandledButton({ messageId, handled }: { messageId: string; handled: boolean }) {
+  const { busy, run } = useAction();
+  const supabase = createClient();
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => run(() => supabase.from("contact_messages").update({ handled: !handled }).eq("id", messageId))}
+      className={cn(btn, handled ? "text-ink-soft hover:bg-ink/5" : "border border-sand bg-white text-ink hover:border-leaf/40 hover:text-leaf")}
+    >
+      <Check className="size-4" /> {handled ? "Mark as not handled" : "Mark handled"}
+    </button>
   );
 }

@@ -1,4 +1,5 @@
 import { HttpError, handle } from "@/lib/api";
+import { notifyEventCancelled } from "@/lib/notify";
 import { refundOrder } from "@/lib/payments";
 import { getViewer } from "@/lib/queries";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -24,6 +25,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/even
       await refundOrder(order, { reason: "The event was cancelled", requestedBy: viewer.id });
       refunded++;
     }
+    await notifyEventCancelled(event.id);
     return { ok: true, refunded };
   });
 }

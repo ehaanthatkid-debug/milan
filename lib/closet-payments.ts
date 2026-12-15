@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { refundOrder, type Fulfillment, type Order } from "@/lib/payments";
 import { getStripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyCloset } from "@/lib/notify";
 import type { ClosetOrder } from "@/lib/closet";
 
 /**
@@ -82,6 +83,7 @@ export const closetHooks: Fulfillment = {
           ...(co?.status === "returned" ? { status: "deposit_released" as const, deposit_released_at: now } : {}),
         })
         .eq("id", id);
+      if (co?.status === "returned") await notifyCloset(id, "deposit_released");
     } else if (event.type === "payment_intent.succeeded") {
       await db.from("closet_orders").update({ deposit_status: "captured", status: "deposit_released", deposit_released_at: now }).eq("id", id);
     } else if (event.type === "payment_intent.payment_failed") {

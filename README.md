@@ -1,84 +1,70 @@
 # Milan
 
-**Milan** (मिलन · ملن · ਮਿਲਨ · মিলন — "coming together") is where people in Seattle and the Eastside find South Asian events, for every tradition in the community.
+**Milan** (मिलन · ملن · ਮਿਲਨ · মিলন — "coming together") is a mobile-friendly site for South Asian events, vendors, and festive wear in Seattle and the Eastside, for every tradition in the community.
 
-This branch (`real-site`) is the real site: accounts, a database, organizer submissions, and admin review. The original investor demo, with sample vendors, the Festive Closet, and test checkout, lives on `main` at https://ehaanthatkid-debug.github.io/milan/.
+This branch (`real-site`) is the working version. The original investor demo, with made-up sample data, is on `main` at https://ehaanthatkid-debug.github.io/milan/.
 
-## What works
+**To put it online, follow [SETUP.md](SETUP.md).**
 
-- **Accounts:** sign up with email and password, or with Google. Everyone starts as a customer.
-- **Roles:** customers can ask to become organizers, and an admin approves them. Admins approve organizers and events, and can change anyone's role.
-- **Events:** organizers submit an event (title, date, time, venue, price, category, age group, photo, optional ticket link). It stays hidden until an admin approves it. If an organizer edits a live event, it goes back to review.
-- **Browsing:** search; filters for category, date, price, age, and city; grid, list, and calendar views; and an event page with a map link, directions, and add to calendar (Google, Apple, Outlook).
-- **RSVPs:** Going / Interested is free. Everyone sees the counts, but nobody sees who RSVP'd.
-- **Sample data:** `supabase/seed.sql` adds 11 sample events so the site isn't empty. They're labeled "Sample" everywhere and listed under "Sample organizer".
+## What it does
 
-Milan doesn't take payments. Paid events show a price and link to the organizer's own ticket page.
+**Events**
+- Organizers apply once; admins approve them. Organizers submit events with a title, date, time, venue, map pin, price, category, tradition, age guidance, photo, and official source link.
+- Admins check each event against its source before approving. Approval sets a "checked on" date, and edits send the event back to review.
+- **Events page:**
+  - search
+  - filters for category, tradition, city, date range, price, and age
+  - quick searches: This weekend, Next 30 days, Free events
+  - grid, list, map, and calendar views
+- **Event pages:** map link and directions, add to calendar (Google, Apple, Outlook), free Going / Interested RSVP, follow the organizer, the official source with its checked-on date, and the notice "Milan doesn't sell tickets for listed events. Confirm details with the organizer."
+- Organizers can sell tickets through Milan instead: ticket types and capacity, a door list, refunds, and cancelling the event with automatic refunds.
 
-## How it's built
+**Vendors**
+- Categories: catering, DJ, dhol, mehndi, makeup, decorator, photographer, planner, and boutique.
+- Profiles have services and prices, photos, an Instagram link, service areas, and availability. Admins approve each one.
+- **Directory filters:** category, area, price, available date, and has reviews.
+- **Booking requests:** the customer sends one note, and the vendor accepts (with a final price) or declines with one note. There's no chat. Once accepted, both sides see each other's email.
+- Customers pay to confirm. Vendors mark the booking completed after the event.
+- Reviews are accepted only from the customer of a completed booking, and the database enforces this.
 
-Next.js (App Router) · TypeScript · Tailwind CSS · Framer Motion · Supabase (Postgres, Auth, Storage) · hosted on Vercel.
+**Payments** (Stripe Connect Express, test mode only)
+- Sellers onboard to Stripe Express. Buyers pay the price plus a 6% Milan service fee on Stripe Checkout, so Milan never sees card numbers. The price goes to the seller's account.
+- Webhooks are the only source of truth for paid and refunded orders.
+- Refunds: buyers can cancel tickets and paid bookings up to 7 days out; sellers and admins can refund at any time.
+- The code refuses any non-test Stripe key.
 
-| Where | What |
-| --- | --- |
-| `supabase/migrations/` | The database: tables, roles, row-level security, image bucket |
-| `supabase/seed.sql` | Categories and the sample events |
-| `lib/supabase/` | Supabase clients for the browser, the server, and the proxy |
-| `lib/queries.ts` | Server-side data loading |
-| `app/organizer`, `app/admin` | Organizer dashboard and admin review |
-| `proxy.ts` | Keeps people signed in between pages |
+**Festive Closet**
+- List lehengas, sarees, sherwanis, kurtas, anarkalis, and kids' wear to rent (up to 4 days), sell, or both. Admins approve each listing.
+- Renters pick dates (overlapping rentals are refused) and pay the rental plus the fee.
+- The deposit is a card hold placed at handoff and released when the owner confirms the return. Damage reports go to an admin, who can keep part or all of the deposit.
+- Status: requested, paid, shipped or picked up, returned, deposit released.
 
-Security lives in the database, not the website code. Every table has row-level security, and each role gets only the columns it needs. For example, an organizer can't approve their own event or set its status, and nobody can change their own role.
+**Emails, admin, pages**
+- **Transactional email** through Resend, to account holders only: welcome, booking updates, receipts, refunds, admin decisions, Closet steps, event cancellations, and daily reminders (Vercel Cron). Every email is logged.
+- **Admin dashboard:** overview, approvals for every listing type, removals, bookings, payments and refunds, damage decisions, the contact inbox, the email log, roles, and CSV export.
+- **Pages:** Home, Events, Vendors, Closet, Calendar, About, Contact, Terms, Privacy, and Rental and refund policy. The legal pages are plain-English drafts marked "needs lawyer review" and are linked at sign-up and in the footer.
 
-## Set it up
+## Sample data
 
-### 1. Supabase (database and sign-in)
-
-1. Create a free project at https://supabase.com. Save the database password in a password manager.
-2. Open **SQL Editor**. Paste and run all of `supabase/migrations/20261129000000_initial_schema.sql`, then all of `supabase/seed.sql`.
-3. Under **Authentication → URL Configuration**:
-   - Set **Site URL** to your Vercel address.
-   - Add these **Redirect URLs**: `http://localhost:3000/**`, `https://*-<your-vercel-team>.vercel.app/**`, and your production address followed by `/**`.
-4. Copy your keys from **Project Settings → API Keys**: the **Project URL** and the **Publishable key**.
-
-### 2. Run it on your computer
-
-```bash
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-Paste the two values into `.env.local`, then open http://localhost:3000. `.env.local` is never committed.
-
-### 3. Vercel (hosting)
-
-1. Sign in at https://vercel.com with GitHub and import the `milan` repository.
-2. Before the first deploy, add these two **Environment Variables**: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-3. Each push to a branch gets its own preview link. Pushing to `main` updates the production site.
-
-### 4. Make yourself an admin
-
-Sign up on the site, then run this in the Supabase SQL Editor (use your own email):
-
-```sql
-update public.profiles set role = 'admin' where email = 'you@example.com';
-```
-
-After that, you can manage everyone else's role from the **Admin** page.
-
-### 5. Google sign-in (optional)
-
-1. In Google Cloud Console, create an OAuth client ID (type: Web application).
-2. Add `https://<your-project>.supabase.co/auth/v1/callback` as an authorized redirect URI.
-3. Paste the client ID and secret into Supabase under **Authentication → Sign In / Providers → Google**.
-
-### Emails
-
-Milan itself sends no email. Supabase sends a confirmation link to people who sign up with email. To change that, turn **Confirm email** off under **Authentication → Sign In / Providers → Email**. Before launch, also connect your own email sender (custom SMTP), because Supabase's built-in sender is rate-limited.
-
-## Remove the sample events
+The only sample data is 11 events, each labeled "Sample". There are no sample vendors, outfits, reviews, sales, or users. To remove the sample events:
 
 ```sql
 delete from public.events where is_sample;
 ```
+
+## How it's built
+
+Next.js (App Router) · TypeScript · Tailwind CSS · Supabase (Postgres, Auth, Storage, row-level security) · Stripe Connect · Resend · Vercel · Leaflet with OpenStreetMap.
+
+| Where | What |
+| --- | --- |
+| `supabase/migrations/` | The database in five parts: core, vendors, payments, closet, admin. Every table has row-level security. |
+| `supabase/seed.sql` | Categories, traditions, and the sample events |
+| `lib/payments.ts`, `lib/closet-payments.ts` | Checkout, refunds, deposit holds, and webhook handling |
+| `lib/email.ts`, `lib/notify.ts` | Transactional emails |
+| `app/api/` | Server routes for payments, webhooks, notifications, cron, and exports |
+| `tools/tests/` | Database security tests (`npm run test:db`) |
+| `tools/local-backend/` | Local stand-ins for Supabase and Stripe, for testing without accounts |
+| `tools/gen-types.mjs` | Regenerates `lib/supabase/database.types.ts` from the migrations (`npm run gen-types`) |
+
+Security lives in the database. Each role (customer, organizer, vendor, admin) gets only the rows and columns it needs. Payment records are written only by the server, using the secret key.
