@@ -3,7 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { MarkCheckedButton, OrganizerRequestActions, ReviewEventActions, RoleSelect } from "@/components/admin/AdminActions";
+import { MarkCheckedButton, OrganizerRequestActions, RemoveReviewButton, ReviewEventActions, ReviewVendorActions, RoleSelect } from "@/components/admin/AdminActions";
+import { CATEGORY_LABEL, VENDOR_COLUMNS, vendorAreas, vendorPhotos, type Vendor } from "@/lib/vendors";
 import { SampleBadge } from "@/components/cards/EventCard";
 import { StatusBadge } from "@/components/organizer/StatusBadge";
 import { Eyebrow } from "@/components/ui/SectionHeading";
@@ -21,6 +22,8 @@ const TABS = [
   { id: "review", label: "Events to review" },
   { id: "requests", label: "Organizer requests" },
   { id: "live", label: "Live events" },
+  { id: "vendors", label: "Vendors" },
+  { id: "reviews", label: "Reviews" },
   { id: "people", label: "People" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -34,20 +37,34 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "review";
   const supabase = await createClient();
 
-  const [pendingRes, requestsRes, liveRes, peopleRes, categories] = await Promise.all([
+  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes] = await Promise.all([
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "pending").order("created_at"),
     supabase.from("organizer_requests").select("*").eq("status", "pending").order("created_at"),
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "approved").gte("event_date", todayInSeattle()).order("event_date"),
     supabase.from("profiles").select("*").order("created_at", { ascending: false }),
     getCategories(),
+    supabase.from("vendors").select(VENDOR_COLUMNS).neq("status", "removed").order("created_at"),
+    supabase.from("reviews").select("*").eq("status", "approved").order("created_at", { ascending: false }).limit(100),
   ]);
+  const vendors = (vendorsRes.data ?? []) as Vendor[];
+  const pendingVendors = vendors.filter((v) => v.status === "pending");
+  const liveVendors = vendors.filter((v) => v.status === "approved");
+  const reviews = reviewsRes.data ?? [];
+  const vendorName = Object.fromEntries(vendors.map((v) => [v.id, v.business_name]));
   const pending = (pendingRes.data ?? []) as EventListing[];
   const requests = requestsRes.data ?? [];
   const live = (liveRes.data ?? []) as EventListing[];
   const people = peopleRes.data ?? [];
   const byId = Object.fromEntries(people.map((p) => [p.id, p])) as Record<string, Profile>;
   const cats = categoryMap(categories);
-  const counts: Record<Tab, number> = { review: pending.length, requests: requests.length, live: live.length, people: people.length };
+  const counts: Record<Tab, number> = {
+    review: pending.length,
+    requests: requests.length,
+    live: live.length,
+    vendors: pendingVendors.length,
+    reviews: reviews.length,
+    people: people.length,
+  };
 
   return (
     <section className="mx-auto max-w-[1100px] px-4 pt-6 sm:px-6 lg:px-8 lg:pt-12">
@@ -185,6 +202,93 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   {!e.is_sample && <MarkCheckedButton eventId={e.id} />}
                   <ReviewEventActions eventId={e.id} live />
                 </div>
+              </article>
+            ))
+          ))}
+
+        {tab === "vendors" && (
+          <div className="space-y-8">
+            <div>
+              <h2 className="font-display text-2xl text-ink">Waiting for review</h2>
+              <div className="mt-3 space-y-3">
+                {pendingVendors.length === 0 ? (
+                  <p className="text-ink-soft">No vendor applications waiting.</p>
+                ) : (
+                  pendingVendors.map((v) => {
+                    const owner = byId[v.owner_id];
+                    const pics = vendorPhotos(v);
+                    return (
+                      <article key={v.id} className="rounded-3xl border border-sand/80 bg-white/70 p-5">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <h3 className="font-display text-2xl text-ink">{v.business_name}</h3>
+                          <span className="text-sm text-ink-mute">{CATEGORY_LABEL[v.category]} · {vendorAreas(v).join(", ")}</span>
+                        </div>
+                        {v.tagline && <p className="mt-1 text-ink-soft">{v.tagline}</p>}
+                        <p className="mt-1 text-sm text-ink-mute">
+                          Applied by {owner?.display_name || "no name"} ({owner?.email ?? "no email"})
+                        </p>
+                        {v.description && <p className="mt-3 text-sm whitespace-pre-line text-ink-soft">{v.description}</p>}
+                        <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                          {v.instagram_url && <a href={v.instagram_url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-maroon hover:underline">Instagram <ExternalLink className="size-3.5" /></a>}
+                          {v.website_url && <a href={v.website_url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-maroon hover:underline">Website <ExternalLink className="size-3.5" /></a>}
+                          <Link href={`/vendors/${v.slug}`} className="inline-flex items-center gap-1 text-maroon hover:underline">Preview the profile <ExternalLink className="size-3.5" /></Link>
+                        </div>
+                        {pics.length > 0 && (
+                          <div className="mt-3 flex gap-2 overflow-x-auto">
+                            {pics.map((src) => (
+                              <div key={src} className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-ivory-200">
+                                <Image src={src} alt="" fill sizes="96px" className="object-cover" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <div className="mt-4 border-t border-sand/70 pt-4">
+                          <ReviewVendorActions vendorId={v.id} />
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+            <div>
+              <h2 className="font-display text-2xl text-ink">Live vendors</h2>
+              <div className="mt-3 space-y-3">
+                {liveVendors.length === 0 ? (
+                  <p className="text-ink-soft">No live vendors yet.</p>
+                ) : (
+                  liveVendors.map((v) => (
+                    <article key={v.id} className="flex flex-col gap-3 rounded-3xl border border-sand/80 bg-white/70 p-4 sm:flex-row sm:items-center">
+                      <div className="min-w-0 flex-1">
+                        <Link href={`/vendors/${v.slug}`} className="font-display block truncate text-xl text-ink hover:text-maroon">
+                          {v.business_name}
+                        </Link>
+                        <p className="truncate text-sm text-ink-soft">{CATEGORY_LABEL[v.category]} · {v.base_city}</p>
+                      </div>
+                      <div className="shrink-0 sm:w-[22rem]">
+                        <ReviewVendorActions vendorId={v.id} live />
+                      </div>
+                    </article>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "reviews" &&
+          (reviews.length === 0 ? (
+            <EmptyState title="No reviews yet" description="Reviews from customers with completed bookings show up here." />
+          ) : (
+            reviews.map((r) => (
+              <article key={r.id} className="flex flex-col gap-3 rounded-3xl border border-sand/80 bg-white/70 p-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-medium text-ink">
+                    {"★".repeat(r.rating)} <span className="text-ink-mute">for {vendorName[r.vendor_id] ?? "a vendor"} by {r.author_name}</span>
+                  </p>
+                  {r.body && <p className="mt-1 text-sm whitespace-pre-line text-ink-soft">{r.body}</p>}
+                </div>
+                <RemoveReviewButton reviewId={r.id} />
               </article>
             ))
           ))}

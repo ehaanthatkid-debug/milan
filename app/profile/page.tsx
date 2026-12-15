@@ -11,6 +11,8 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 import { EVENT_COLUMNS, categoryMap, sortByDate, todayInSeattle, type EventListing } from "@/lib/events";
 import { getCategories, getMyFollows, getMyRsvps, getViewer } from "@/lib/queries";
 import Link from "next/link";
+import { CustomerBookingCard, type Contacts } from "@/components/vendors/BookingCards";
+import type { Booking } from "@/lib/vendors";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Your profile", robots: { index: false } };
@@ -53,6 +55,31 @@ export default async function ProfilePage() {
   }
   const cats = categoryMap(categories);
   const going = events.filter((e) => myRsvps[e.id] === "going");
+
+  // Bookings you've requested from vendors
+  const [{ data: bookingRows }, { data: myReviews }] = await Promise.all([
+    supabase.from("bookings").select("*").eq("customer_id", viewer.id).order("event_date", { ascending: false }),
+    supabase.from("reviews").select("booking_id").eq("author_id", viewer.id),
+  ]);
+  const bookings = (bookingRows ?? []) as Booking[];
+  const reviewed = new Set((myReviews ?? []).map((r) => r.booking_id));
+  const vendorIds = Array.from(new Set(bookings.map((b) => b.vendor_id)));
+  const { data: vendorRows } = vendorIds.length
+    ? await supabase.from("vendors").select("id, slug, business_name").in("id", vendorIds)
+    : { data: [] as { id: string; slug: string; business_name: string }[] };
+  const vendorById = Object.fromEntries((vendorRows ?? []).map((v) => [v.id, v]));
+  const contacts: Record<string, Contacts> = {};
+  await Promise.all(
+    bookings.map(async (b) => {
+      if (!["accepted", "paid", "completed"].includes(b.status)) {
+        const v = vendorById[b.vendor_id];
+        contacts[b.id] = v ? { customer_name: "", customer_email: "", vendor_name: v.business_name, vendor_email: "" } : null;
+        return;
+      }
+      const { data } = await supabase.rpc("booking_contacts", { target_booking: b.id });
+      contacts[b.id] = data?.[0] ?? null;
+    }),
+  );
   const interested = events.filter((e) => myRsvps[e.id] === "interested");
 
   return (
@@ -85,6 +112,15 @@ export default async function ProfilePage() {
             <CalendarPlus className="size-4" /> {viewer.role === "customer" ? "Become an organizer" : "Organizer dashboard"}
           </ButtonLink>
         </div>
+        <div className="rounded-[1.75rem] border border-sand/80 bg-white/70 p-5 sm:p-6">
+          <p className="font-display text-2xl text-ink">{viewer.role === "vendor" ? "Your vendor business" : "Run a vendor business?"}</p>
+          <p className="mt-1 text-sm text-ink-soft">
+            {viewer.role === "vendor" ? "Answer booking requests and update your prices and dates." : "Caterers, DJs, mehndi artists, photographers and more can apply to be listed."}
+          </p>
+          <ButtonLink href="/vendor" variant="outline" size="sm" className="mt-4">
+            {viewer.role === "vendor" ? "Vendor dashboard" : "Apply as a vendor"}
+          </ButtonLink>
+        </div>
         {viewer.role === "admin" && (
           <div className="rounded-[1.75rem] border border-sand/80 bg-white/70 p-5 sm:p-6">
             <p className="font-display text-2xl text-ink">Admin</p>
@@ -109,6 +145,28 @@ export default async function ProfilePage() {
           going.map((e) => <EventRow key={e.id} event={e} category={cats[e.category_id]} />)
         )}
       </div>
+
+      <h2 id="bookings" className="font-display mt-12 scroll-mt-28 text-3xl text-ink">Your bookings</h2>
+      {bookings.length === 0 ? (
+        <p className="mt-3 text-ink-soft">
+          Booking requests you send to vendors show up here.{" "}
+          <Link href="/vendors" className="font-medium text-maroon hover:underline">
+            Find a vendor
+          </Link>
+        </p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          {bookings.map((b) => (
+            <CustomerBookingCard
+              key={b.id}
+              booking={b}
+              vendorSlug={vendorById[b.vendor_id]?.slug ?? null}
+              contacts={contacts[b.id] ?? null}
+              reviewed={reviewed.has(b.id)}
+            />
+          ))}
+        </div>
+      )}
 
       <h2 className="font-display mt-12 text-3xl text-ink">Following</h2>
       {followed.length === 0 ? (

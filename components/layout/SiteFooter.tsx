@@ -9,6 +9,7 @@ const columns = [
     title: "Explore",
     links: [
       { label: "Events", href: "/events" },
+      { label: "Vendors", href: "/vendors" },
       { label: "Calendar", href: "/calendar" },
       { label: "Free events", href: "/events?category=free" },
       { label: "Kids' events", href: "/events?age=kids" },
@@ -19,6 +20,7 @@ const columns = [
     links: [
       { label: "About", href: "/about" },
       { label: "List an event", href: "/organizer" },
+      { label: "Apply as a vendor", href: "/vendor" },
       { label: "Your profile", href: "/profile" },
     ],
   },

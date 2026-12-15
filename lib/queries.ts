@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Category, Organizer, Profile, RsvpStatus, Tradition } from "@/lib/supabase/types";
 import { EVENT_COLUMNS, todayInSeattle, type EventListing, type RsvpCounts } from "@/lib/events";
+import { VENDOR_COLUMNS, type Ratings, type Vendor, type VendorService } from "@/lib/vendors";
 
 export type Viewer = Pick<Profile, "id" | "email" | "display_name" | "city" | "avatar_url" | "organization_name" | "role">;
 
@@ -95,4 +96,55 @@ export async function getMyRsvps(viewer: Viewer | null): Promise<Record<string, 
   const { data, error } = await supabase.from("rsvps").select("event_id, status").eq("user_id", viewer.id);
   if (error) throw error;
   return Object.fromEntries(data.map((r) => [r.event_id, r.status]));
+}
+
+// ---------------------------------------------------------------------------
+// Vendors
+// ---------------------------------------------------------------------------
+
+export const getVendorBySlug = cache(async (slug: string): Promise<Vendor | null> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("vendors").select(VENDOR_COLUMNS).eq("slug", slug).maybeSingle();
+  if (error) throw error;
+  return data;
+});
+
+/** The visitor's own vendor profile, if they've applied. */
+export const getMyVendor = cache(async (viewer: Viewer | null): Promise<Vendor | null> => {
+  if (!viewer) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.from("vendors").select(VENDOR_COLUMNS).eq("owner_id", viewer.id).maybeSingle();
+  return data;
+});
+
+export async function getApprovedVendors(): Promise<Vendor[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("vendors").select(VENDOR_COLUMNS).eq("status", "approved").order("business_name").limit(500);
+  if (error) throw error;
+  return data;
+}
+
+export async function getServices(vendorIds: string[]): Promise<VendorService[]> {
+  if (!vendorIds.length) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("vendor_services").select("*").in("vendor_id", vendorIds).order("sort_order").order("created_at");
+  if (error) throw error;
+  return data;
+}
+
+/** Days vendors marked unavailable, from today on. */
+export async function getBlockedDates(vendorIds: string[]): Promise<{ vendor_id: string; day: string }[]> {
+  if (!vendorIds.length) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("vendor_blocked_dates").select("vendor_id, day").in("vendor_id", vendorIds).gte("day", todayInSeattle());
+  if (error) throw error;
+  return data;
+}
+
+export async function getRatings(vendorIds: string[]): Promise<Ratings> {
+  if (!vendorIds.length) return {};
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("vendor_ratings", { vendor_ids: vendorIds });
+  if (error) throw error;
+  return Object.fromEntries(data.map((r) => [r.vendor_id, { average: Number(r.average), total: Number(r.total) }]));
 }

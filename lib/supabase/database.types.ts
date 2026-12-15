@@ -5,6 +5,84 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      bookings: {
+        Row: {
+          id: string;
+          vendor_id: string;
+          service_id: string | null;
+          service_name: string;
+          service_unit: Database["public"]["Enums"]["price_unit"];
+          customer_id: string;
+          customer_name: string;
+          event_date: string;
+          start_time: string | null;
+          quantity: number;
+          guests: number | null;
+          event_city: string;
+          event_address: string | null;
+          customer_note: string;
+          vendor_note: string | null;
+          price_cents: number;
+          status: Database["public"]["Enums"]["booking_status"];
+          cancel_reason: string | null;
+          cancelled_by: string | null;
+          created_at: string;
+          responded_at: string | null;
+          completed_at: string | null;
+          cancelled_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          vendor_id: string;
+          service_id?: string | null;
+          service_name?: string;
+          service_unit?: Database["public"]["Enums"]["price_unit"];
+          customer_id?: string;
+          customer_name?: string;
+          event_date: string;
+          start_time?: string | null;
+          quantity?: number;
+          guests?: number | null;
+          event_city: string;
+          event_address?: string | null;
+          customer_note?: string;
+          vendor_note?: string | null;
+          price_cents?: number;
+          status?: Database["public"]["Enums"]["booking_status"];
+          cancel_reason?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          responded_at?: string | null;
+          completed_at?: string | null;
+          cancelled_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          vendor_id?: string;
+          service_id?: string | null;
+          service_name?: string;
+          service_unit?: Database["public"]["Enums"]["price_unit"];
+          customer_id?: string;
+          customer_name?: string;
+          event_date?: string;
+          start_time?: string | null;
+          quantity?: number;
+          guests?: number | null;
+          event_city?: string;
+          event_address?: string | null;
+          customer_note?: string;
+          vendor_note?: string | null;
+          price_cents?: number;
+          status?: Database["public"]["Enums"]["booking_status"];
+          cancel_reason?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          responded_at?: string | null;
+          completed_at?: string | null;
+          cancelled_at?: string | null;
+        };
+        Relationships: [];
+      };
       categories: {
         Row: {
           id: string;
@@ -248,6 +326,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      reviews: {
+        Row: {
+          id: string;
+          booking_id: string;
+          vendor_id: string;
+          author_id: string;
+          author_name: string;
+          rating: number;
+          body: string;
+          status: Database["public"]["Enums"]["review_status"];
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          vendor_id: string;
+          author_id?: string;
+          author_name?: string;
+          rating: number;
+          body?: string;
+          status?: Database["public"]["Enums"]["review_status"];
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          booking_id?: string;
+          vendor_id?: string;
+          author_id?: string;
+          author_name?: string;
+          rating?: number;
+          body?: string;
+          status?: Database["public"]["Enums"]["review_status"];
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       rsvps: {
         Row: {
           event_id: string;
@@ -287,21 +401,143 @@ export type Database = {
         };
         Relationships: [];
       };
+      vendor_blocked_dates: {
+        Row: {
+          vendor_id: string;
+          day: string;
+        };
+        Insert: {
+          vendor_id: string;
+          day: string;
+        };
+        Update: {
+          vendor_id?: string;
+          day?: string;
+        };
+        Relationships: [];
+      };
+      vendor_services: {
+        Row: {
+          id: string;
+          vendor_id: string;
+          name: string;
+          description: string;
+          price_cents: number;
+          unit: Database["public"]["Enums"]["price_unit"];
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          vendor_id: string;
+          name: string;
+          description?: string;
+          price_cents: number;
+          unit?: Database["public"]["Enums"]["price_unit"];
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          vendor_id?: string;
+          name?: string;
+          description?: string;
+          price_cents?: number;
+          unit?: Database["public"]["Enums"]["price_unit"];
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      vendors: {
+        Row: {
+          id: string;
+          owner_id: string;
+          slug: string;
+          business_name: string;
+          category: Database["public"]["Enums"]["vendor_category"];
+          tagline: string;
+          description: string;
+          base_city: string;
+          service_areas: string[];
+          instagram_url: string | null;
+          website_url: string | null;
+          photo_paths: string[];
+          status: Database["public"]["Enums"]["review_status"];
+          review_note: string | null;
+          created_at: string;
+          updated_at: string;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          slug?: string;
+          business_name: string;
+          category: Database["public"]["Enums"]["vendor_category"];
+          tagline?: string;
+          description?: string;
+          base_city: string;
+          service_areas?: string[];
+          instagram_url?: string | null;
+          website_url?: string | null;
+          photo_paths?: string[];
+          status?: Database["public"]["Enums"]["review_status"];
+          review_note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          owner_id?: string;
+          slug?: string;
+          business_name?: string;
+          category?: Database["public"]["Enums"]["vendor_category"];
+          tagline?: string;
+          description?: string;
+          base_city?: string;
+          service_areas?: string[];
+          instagram_url?: string | null;
+          website_url?: string | null;
+          photo_paths?: string[];
+          status?: Database["public"]["Enums"]["review_status"];
+          review_note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
+      booking_contacts: { Args: { target_booking: string }; Returns: { customer_name: string; customer_email: string; vendor_name: string; vendor_email: string }[] };
+      cancel_booking: { Args: { target_booking: string; reason?: string | null }; Returns: undefined };
+      complete_booking: { Args: { target_booking: string }; Returns: undefined };
       event_rsvp_counts: { Args: { event_ids?: string[] | null }; Returns: { event_id: string; going: number; interested: number }[] };
       mark_event_checked: { Args: { target_event: string }; Returns: undefined };
+      remove_review: { Args: { target_review: string }; Returns: undefined };
+      respond_to_booking: { Args: { target_booking: string; accept: boolean; note?: string | null; final_price_cents?: number | null; block_date?: boolean | null }; Returns: undefined };
       review_event: { Args: { target_event: string; approve: boolean; reason?: string | null }; Returns: undefined };
       review_organizer_request: { Args: { target_request: string; approve: boolean }; Returns: undefined };
+      review_vendor: { Args: { target_vendor: string; new_status: Database["public"]["Enums"]["review_status"]; reason?: string | null }; Returns: undefined };
       set_user_role: { Args: { target_user: string; new_role: Database["public"]["Enums"]["app_role"] }; Returns: undefined };
+      vendor_ratings: { Args: { vendor_ids?: string[] | null }; Returns: { vendor_id: string; average: number; total: number }[] };
     };
     Enums: {
       age_group: "all" | "kids" | "adults";
       app_role: "customer" | "organizer" | "vendor" | "admin";
+      booking_status: "requested" | "accepted" | "declined" | "cancelled" | "paid" | "completed" | "refunded";
       event_status: "pending" | "approved" | "rejected" | "cancelled";
+      price_unit: "event" | "hour" | "person" | "day";
       request_status: "pending" | "approved" | "declined";
+      review_status: "pending" | "approved" | "rejected" | "removed";
       rsvp_status: "going" | "interested";
+      vendor_category: "catering" | "dj" | "dhol" | "mehndi" | "makeup" | "decorator" | "photographer" | "planner" | "boutique";
     };
     CompositeTypes: { [_ in never]: never };
   };

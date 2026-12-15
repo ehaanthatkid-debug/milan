@@ -1,4 +1,4 @@
-import { CalendarDays, House, Info, Ticket, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarDays, House, Info, Store, Ticket, UserRound, type LucideIcon } from "lucide-react";
 import type { AppRole } from "@/lib/supabase/types";
 
 export type NavItem = { href: string; label: string; short: string; icon: LucideIcon };
@@ -9,6 +9,7 @@ export type NavViewer = { name: string; photo: string | null; role: AppRole; toR
 /** Top navigation on desktop. */
 export const DESKTOP_NAV: NavItem[] = [
   { href: "/events", label: "Events", short: "Events", icon: Ticket },
+  { href: "/vendors", label: "Vendors", short: "Vendors", icon: Store },
   { href: "/calendar", label: "Calendar", short: "Calendar", icon: CalendarDays },
   { href: "/about", label: "About", short: "About", icon: Info },
 ];
@@ -17,6 +18,7 @@ export const DESKTOP_NAV: NavItem[] = [
 export const MOBILE_NAV: NavItem[] = [
   { href: "/", label: "Home", short: "Home", icon: House },
   { href: "/events", label: "Events", short: "Events", icon: Ticket },
+  { href: "/vendors", label: "Vendors", short: "Vendors", icon: Store },
   { href: "/calendar", label: "Calendar", short: "Calendar", icon: CalendarDays },
   { href: "/profile", label: "Profile", short: "Profile", icon: UserRound },
 ];

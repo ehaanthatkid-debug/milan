@@ -154,3 +154,67 @@ export function MarkCheckedButton({ eventId }: { eventId: string }) {
     </span>
   );
 }
+
+/** Approve or reject a vendor application, or remove a live vendor. */
+export function ReviewVendorActions({ vendorId, live = false }: { vendorId: string; live?: boolean }) {
+  const { busy, error, run } = useAction();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const supabase = createClient();
+  const decide = (status: "approved" | "rejected" | "removed") =>
+    run(() => supabase.rpc("review_vendor", { target_vendor: vendorId, new_status: status, reason: reason.trim() || null }));
+  return (
+    <div className="space-y-2">
+      {rejecting ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={500}
+            autoFocus
+            placeholder="Reason the vendor will see"
+            className="h-9 min-w-0 flex-1 rounded-full border border-sand-deep/70 bg-white px-3.5 text-sm focus:ring-2 focus:ring-maroon/25 focus:outline-none"
+          />
+          <div className="flex gap-2">
+            <button type="button" disabled={busy || reason.trim().length < 3} onClick={() => decide(live ? "removed" : "rejected")} className={cn(btn, "bg-danger text-ivory hover:bg-danger/90")}>
+              {live ? "Remove" : "Reject"}
+            </button>
+            <button type="button" onClick={() => setRejecting(false)} className={cn(btn, "text-ink-soft hover:bg-ink/5")}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {!live && (
+            <button type="button" disabled={busy} onClick={() => decide("approved")} className={cn(btn, "bg-leaf text-ivory hover:bg-leaf/90")}>
+              <Check className="size-4" /> Approve
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={() => setRejecting(true)} className={cn(btn, "border border-sand bg-white text-ink hover:border-danger/40 hover:text-danger")}>
+            <X className="size-4" /> {live ? "Remove" : "Reject"}
+          </button>
+        </div>
+      )}
+      {error && <p className="text-sm text-danger">{error}</p>}
+    </div>
+  );
+}
+
+export function RemoveReviewButton({ reviewId }: { reviewId: string }) {
+  const { busy, error, run } = useAction();
+  const supabase = createClient();
+  return (
+    <span className="inline-flex flex-col">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => window.confirm("Remove this review from the vendor's page?") && run(() => supabase.rpc("remove_review", { target_review: reviewId }))}
+        className={cn(btn, "border border-sand bg-white text-ink hover:border-danger/40 hover:text-danger")}
+      >
+        <X className="size-4" /> Remove review
+      </button>
+      {error && <span className="mt-1 text-xs text-danger">{error}</span>}
+    </span>
+  );
+}
