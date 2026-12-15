@@ -144,7 +144,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Fill in `.env.local` with the same values you put in Vercel. To try everything with no accounts at all, the repository includes local stand-ins for Supabase and Stripe (`npm run local-backend`, and `tools/local-backend/stripe-mock.mjs`). They're for testing only.
+Fill in `.env.local` with the same values you put in Vercel. To try everything with no accounts at all, run `npm run local` and open http://localhost:3000. It uses local stand-ins for Supabase and Stripe. The first person to sign up becomes the admin, and everything resets when you stop it.
 
 ## Checks
 
