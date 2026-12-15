@@ -3,7 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { MarkCheckedButton, OrganizerRequestActions, RemoveReviewButton, ReviewEventActions, ReviewVendorActions, RoleSelect } from "@/components/admin/AdminActions";
+import { DepositDecision, MarkCheckedButton, OrganizerRequestActions, RemoveReviewButton, ReviewEventActions, ReviewListingActions, ReviewVendorActions, RoleSelect } from "@/components/admin/AdminActions";
+import { CLOSET_COLUMNS, GARMENT_LABEL, closetPhotos, type ClosetListing } from "@/lib/closet";
 import { CATEGORY_LABEL, VENDOR_COLUMNS, vendorAreas, vendorPhotos, type Vendor } from "@/lib/vendors";
 import { SampleBadge } from "@/components/cards/EventCard";
 import { StatusBadge } from "@/components/organizer/StatusBadge";
@@ -25,6 +26,7 @@ const TABS = [
   { id: "requests", label: "Organizer requests" },
   { id: "live", label: "Live events" },
   { id: "vendors", label: "Vendors" },
+  { id: "closet", label: "Festive Closet" },
   { id: "reviews", label: "Reviews" },
   { id: "payments", label: "Payments" },
   { id: "people", label: "People" },
@@ -40,7 +42,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "review";
   const supabase = await createClient();
 
-  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes, ordersRes] = await Promise.all([
+  const [pendingRes, requestsRes, liveRes, peopleRes, categories, vendorsRes, reviewsRes, ordersRes, closetRes, damageRes] = await Promise.all([
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "pending").order("created_at"),
     supabase.from("organizer_requests").select("*").eq("status", "pending").order("created_at"),
     supabase.from("events").select(EVENT_COLUMNS).eq("status", "approved").gte("event_date", todayInSeattle()).order("event_date"),
@@ -49,7 +51,13 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     supabase.from("vendors").select(VENDOR_COLUMNS).neq("status", "removed").order("created_at"),
     supabase.from("reviews").select("*").eq("status", "approved").order("created_at", { ascending: false }).limit(100),
     supabase.from("orders").select("*").neq("status", "expired").order("created_at", { ascending: false }).limit(200),
+    supabase.from("closet_listings").select(CLOSET_COLUMNS).in("status", ["pending", "approved"]).order("created_at"),
+    supabase.from("closet_orders").select("*").eq("status", "returned").not("seller_note", "is", null),
   ]);
+  const closetListings = (closetRes.data ?? []) as ClosetListing[];
+  const pendingListings = closetListings.filter((l) => l.status === "pending");
+  const liveListings = closetListings.filter((l) => l.status === "approved");
+  const damageReports = damageRes.data ?? [];
   const orders = ordersRes.data ?? [];
   const vendors = (vendorsRes.data ?? []) as Vendor[];
   const pendingVendors = vendors.filter((v) => v.status === "pending");
@@ -67,6 +75,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     requests: requests.length,
     live: live.length,
     vendors: pendingVendors.length,
+    closet: pendingListings.length + damageReports.length,
     reviews: reviews.length,
     payments: orders.filter((o) => o.status === "paid").length,
     people: people.length,
@@ -273,6 +282,89 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                       </div>
                       <div className="shrink-0 sm:w-[22rem]">
                         <ReviewVendorActions vendorId={v.id} live />
+                      </div>
+                    </article>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === "closet" && (
+          <div className="space-y-8">
+            {damageReports.length > 0 && (
+              <div>
+                <h2 className="font-display text-2xl text-ink">Damage reports</h2>
+                <div className="mt-3 space-y-3">
+                  {damageReports.map((o) => (
+                    <article key={o.id} className="rounded-3xl border border-danger/25 bg-white/70 p-5">
+                      <p className="font-display text-xl text-ink">{o.listing_title}</p>
+                      <p className="text-sm text-ink-soft">
+                        Rented by {o.buyer_name} · deposit {formatCents(o.deposit_cents)} ({o.deposit_status})
+                      </p>
+                      <p className="mt-2 text-sm text-ink">Owner says: {o.seller_note}</p>
+                      <div className="mt-3">
+                        {o.deposit_status === "held" ? <DepositDecision orderId={o.id} depositCents={o.deposit_cents} /> : <p className="text-sm text-ink-mute">The hold is no longer active ({o.deposit_status}).</p>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <h2 className="font-display text-2xl text-ink">Listings waiting for review</h2>
+              <div className="mt-3 space-y-3">
+                {pendingListings.length === 0 ? (
+                  <p className="text-ink-soft">No outfits waiting.</p>
+                ) : (
+                  pendingListings.map((l) => {
+                    const owner = byId[l.owner_id];
+                    return (
+                      <article key={l.id} className="rounded-3xl border border-sand/80 bg-white/70 p-5">
+                        <div className="flex gap-4">
+                          <div className="flex gap-2 overflow-x-auto">
+                            {closetPhotos(l).slice(0, 3).map((src) => (
+                              <div key={src} className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl bg-ivory-200">
+                                <Image src={src} alt="" fill sizes="80px" className="object-cover" />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-display text-xl text-ink">{l.title}</p>
+                            <p className="text-sm text-ink-soft">
+                              {GARMENT_LABEL[l.garment_type]} · size {l.size_label} · {l.city}
+                              {l.rent_price_cents ? ` · rent ${formatCents(l.rent_price_cents)}/${l.rental_days}d, deposit ${formatCents(l.deposit_cents)}` : ""}
+                              {l.sale_price_cents ? ` · sell ${formatCents(l.sale_price_cents)}` : ""}
+                            </p>
+                            <p className="text-sm text-ink-mute">
+                              Listed by {owner?.display_name || "no name"} ({owner?.email ?? "no email"})
+                            </p>
+                            {l.description && <p className="mt-2 text-sm text-ink-soft">{l.description}</p>}
+                          </div>
+                        </div>
+                        <div className="mt-4 border-t border-sand/70 pt-4">
+                          <ReviewListingActions listingId={l.id} />
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+            <div>
+              <h2 className="font-display text-2xl text-ink">Live listings</h2>
+              <div className="mt-3 space-y-3">
+                {liveListings.length === 0 ? (
+                  <p className="text-ink-soft">No live outfits yet.</p>
+                ) : (
+                  liveListings.map((l) => (
+                    <article key={l.id} className="flex flex-col gap-3 rounded-3xl border border-sand/80 bg-white/70 p-4 sm:flex-row sm:items-center">
+                      <Link href={`/closet/${l.slug}`} className="font-display min-w-0 flex-1 truncate text-lg text-ink hover:text-maroon">
+                        {l.title}
+                      </Link>
+                      <div className="shrink-0 sm:w-[22rem]">
+                        <ReviewListingActions listingId={l.id} live />
                       </div>
                     </article>
                   ))

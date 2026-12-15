@@ -19,6 +19,8 @@ import { TicketQr } from "@/components/payments/TicketQr";
 import { CANCEL_WINDOW_DAYS, daysUntil, payoutAccount } from "@/lib/payments";
 import { paymentsConfigured } from "@/lib/stripe";
 import { formatShortDate } from "@/lib/utils";
+import { ClosetOrderCard } from "@/components/closet/ClosetOrderCard";
+import type { ClosetOrder } from "@/lib/closet";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Your profile", robots: { index: false } };
@@ -110,6 +112,11 @@ export default async function ProfilePage() {
     ticketEventIds.length ? supabase.from("ticket_types").select("id, name").in("event_id", ticketEventIds) : { data: [] },
   ]);
   const eventById = Object.fromEntries((ticketEvents ?? []).map((e) => [e.id, e]));
+  const { data: closetOrderRows } = await supabase.from("closet_orders").select("*").eq("buyer_id", viewer.id).not("status", "in", "(requested,cancelled)").order("created_at", { ascending: false });
+  const closetOrders = (closetOrderRows ?? []) as ClosetOrder[];
+  const listingIds = Array.from(new Set(closetOrders.map((o) => o.listing_id)));
+  const { data: listingSlugs } = listingIds.length ? await supabase.from("closet_listings").select("id, slug").in("id", listingIds) : { data: [] };
+  const slugOf = Object.fromEntries((listingSlugs ?? []).map((l) => [l.id, l.slug]));
   const typeName = Object.fromEntries((ticketTypes ?? []).map((t) => [t.id, t.name]));
   const interested = events.filter((e) => myRsvps[e.id] === "interested");
 
@@ -229,6 +236,22 @@ export default async function ProfilePage() {
               </article>
             );
           })}
+        </div>
+      )}
+
+      <h2 id="rentals" className="font-display mt-12 scroll-mt-28 text-3xl text-ink">Festive Closet orders</h2>
+      {closetOrders.length === 0 ? (
+        <p className="mt-3 text-ink-soft">
+          Outfits you rent or buy show up here.{" "}
+          <Link href="/closet" className="font-medium text-maroon hover:underline">
+            Browse the closet
+          </Link>
+        </p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          {closetOrders.map((o) => (
+            <ClosetOrderCard key={o.id} order={o} side="buyer" slug={slugOf[o.listing_id]} />
+          ))}
         </div>
       )}
 
